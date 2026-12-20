@@ -29,22 +29,24 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     const [active] = await pool.query<RowDataPacket[]>(
       `select id from leader_qualifications
        where user_id = ? and status in ('pending', 'interview') limit 1`,
-      [userId]
+      [userId],
     );
     if (active.length > 0) {
-      throw fail.conflict("Masih ada pengajuan kualifikasi leader yang sedang diproses");
+      throw fail.conflict(
+        "Masih ada pengajuan kualifikasi leader yang sedang diproses",
+      );
     }
 
     const [result] = await pool.query<ResultSetHeader>(
       `insert into leader_qualifications
         (user_id, responsibility_answers, motivation_reason, status)
        values (?, ?, ?, 'pending')`,
-      [userId, input.responsibility_answers, input.motivation_reason]
+      [userId, input.responsibility_answers, input.motivation_reason],
     );
 
     const [rows] = await pool.query<QualificationRow[]>(
       "select * from leader_qualifications where id = ? limit 1",
-      [result.insertId]
+      [result.insertId],
     );
     res.status(201).json({ success: true, data: rows[0] });
   } catch (err) {
@@ -57,7 +59,7 @@ export async function me(req: Request, res: Response, next: NextFunction) {
     if (!req.user) return next(fail.unauthorized());
     const [rows] = await pool.query<QualificationRow[]>(
       "select * from leader_qualifications where user_id = ? order by created_at desc",
-      [req.user.id]
+      [req.user.id],
     );
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -76,7 +78,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
          join \`user\` u on u.id = lq.user_id
          where lq.status = ?
          order by lq.created_at desc`,
-        [status]
+        [status],
       );
       return res.json({ success: true, data: rows });
     }
@@ -85,7 +87,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
       `select lq.*, u.full_name, u.email, u.birth_date
        from leader_qualifications lq
        join \`user\` u on u.id = lq.user_id
-       order by lq.created_at desc`
+       order by lq.created_at desc`,
     );
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -109,38 +111,46 @@ export async function review(req: Request, res: Response, next: NextFunction) {
 
     const [rows] = await conn.query<QualificationRow[]>(
       "select * from leader_qualifications where id = ? for update",
-      [qualificationId]
+      [qualificationId],
     );
-    if (rows.length === 0) throw fail.notFound("Pengajuan kualifikasi tidak ditemukan");
+    if (rows.length === 0)
+      throw fail.notFound("Pengajuan kualifikasi tidak ditemukan");
 
     const current = rows[0];
-    const nextInterviewDate =
-      input.interview_date !== undefined
-        ? input.interview_date
-          ? toMySQLDatetime(input.interview_date)
-          : null
-        : current.interview_date;
+    let nextInterviewDate = current.interview_date;
+
+    if (input.interview_date !== undefined) {
+      nextInterviewDate = input.interview_date
+        ? toMySQLDatetime(input.interview_date)
+        : null;
+    } else if (input.status === "interview" && !current.interview_date) {
+      const autoDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      autoDate.setUTCHours(3, 0, 0, 0); // 10:00 WIB
+      nextInterviewDate = toMySQLDatetime(autoDate.toISOString());
+    }
 
     const nextNote =
-      input.verification_note !== undefined ? input.verification_note : current.verification_note;
+      input.verification_note !== undefined
+        ? input.verification_note
+        : current.verification_note;
 
     await conn.query(
       `update leader_qualifications
        set status = ?, verification_note = ?, interview_date = ?, reviewed_by = ?
        where id = ?`,
-      [input.status, nextNote, nextInterviewDate, adminId, qualificationId]
+      [input.status, nextNote, nextInterviewDate, adminId, qualificationId],
     );
 
     if (input.status === "approved") {
       await conn.query(
         "update `user` set role = 'team_leader' where id = ? and role <> 'admin'",
-        [current.user_id]
+        [current.user_id],
       );
     }
 
     const [updated] = await conn.query<QualificationRow[]>(
       "select * from leader_qualifications where id = ? limit 1",
-      [qualificationId]
+      [qualificationId],
     );
 
     await conn.commit();
