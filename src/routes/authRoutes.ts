@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { loginSchema, registerSchema, updateMeSchema } from "../validation/authValidation.ts";
+import * as authController from "../controllers/authControllers.ts";
+
+export const authRouter = Router();
+export const userRouter = Router();
+
+authRouter.post("/register", validate(registerSchema), authController.register);
+authRouter.post("/login", validate(loginSchema), authController.login);
+authRouter.get("/me", requireAuth, authController.me);
+
+userRouter.patch("/me", requireAuth, validate(updateMeSchema), authController.updateMe);

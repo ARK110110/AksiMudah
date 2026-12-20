@@ -1,0 +1,227 @@
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import { calculateAge, evaluateCampaignLimits } from "../utils/age.ts";
+import type { JwtUserPayload } from "../middlewares/authMiddleware.ts";
+
+interface CampaignRow extends RowDataPacket {
+  id: number;
+  leader_id: number;
+  category_id: number;
+  title: string;
+  beneficiary_name: string;
+  location: string;
+  description: string;
+  target_amount: number;
+  collected_amount: number;
+  leader_contact: string;
+  group_link: string | null;
+  needs_mentoring: number | boolean;
+  status: string;
+  created_at: Date | string;
+}
+
+async function fetchCampaignById(campaignId: number, user?: JwtUserPayload) {
+  const [rows] = await pool.query<CampaignRow[]>(
+    `select
+      c.*, cat.name as category_name,
+      coalesce((
+        select sum(amount) from campaign_contributions
+        where campaign_id = c.id and type = 'money' and status = 'verified'
+      ), 0) as live_collected_amount
+     from campaigns c
+     join categories cat on cat.id = c.category_id
+     where c.id = ? limit 1`,
+    [campaignId]
+  );
+  if (rows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+  const campaign = rows[0];
+  let canSeeGroupLink = false;
+
+  if (user) {
+    if (user.role === "admin" || user.id === campaign.leader_id) {
+      canSeeGroupLink = true;
+    } else {
+      const [memberRows] = await pool.query<RowDataPacket[]>(
+        "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
+        [campaignId, user.id]
+      );
+      if (memberRows.length > 0 && memberRows[0].status === "approved") {
+        canSeeGroupLink = true;
+      }
+    }
+  }
+
+  const { group_link, ...rest } = campaign;
+  return {
+    ...rest,
+    collected_amount: Number((campaign as RowDataPacket).live_collected_amount ?? 0),
+    group_link: canSeeGroupLink ? group_link : null,
+  };
+}
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const category_id = req.query.category_id ? Number(req.query.category_id) : undefined;
+    const status = req.query.status as string | undefined;
+    const search = req.query.search as string | undefined;
+
+    const wheres: string[] = [];
+    const params: unknown[] = [];
+
+    if (category_id) {
+      wheres.push("c.category_id = ?");
+      params.push(category_id);
+    }
+    if (status) {
+      wheres.push("c.status = ?");
+      params.push(status);
+    } else {
+      wheres.push("c.status = 'active'");
+    }
+    if (search) {
+      wheres.push("(c.title like ? or c.location like ? or c.beneficiary_name like ?)");
+      const q = `%${search}%`;
+      params.push(q, q, q);
+    }
+
+    const sql = `
+      select
+        c.id, c.leader_id, c.category_id, cat.name as category_name,
+        c.title, c.beneficiary_name, c.location, c.description,
+        c.target_amount,
+        coalesce(sum_v.verified_money, 0) as collected_amount,
+        c.leader_contact, c.needs_mentoring, c.status, c.created_at
+      from campaigns c
+      join categories cat on cat.id = c.category_id
+      left join (
+        select campaign_id, sum(amount) as verified_money
+        from campaign_contributions
+        where type = 'money' and status = 'verified'
+        group by campaign_id
+      ) sum_v on sum_v.campaign_id = c.id
+      ${wheres.length ? `where ${wheres.join(" and ")}` : ""}
+      order by c.created_at desc
+    `;
+
+    const [rows] = await pool.query<RowDataPacket[]>(sql, params);
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getById(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await fetchCampaignById(Number(req.params.id), req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const leaderId = req.user.id;
+    const input = req.body;
+
+    const [catRows] = await pool.query<RowDataPacket[]>(
+      "select id from categories where id = ? limit 1",
+      [input.category_id]
+    );
+    if (catRows.length === 0) throw fail.badRequest("category_id tidak valid");
+
+    const [userRows] = await pool.query<RowDataPacket[]>(
+      "select birth_date from `user` where id = ? limit 1",
+      [leaderId]
+    );
+    if (userRows.length === 0) throw fail.notFound("User tidak ditemukan");
+
+    const age = calculateAge(userRows[0].birth_date as Date | string);
+    const { needsMentoring, initialStatus } = evaluateCampaignLimits(age, input.target_amount);
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into campaigns
+        (leader_id, category_id, title, beneficiary_name, location, description,
+         target_amount, collected_amount, leader_contact, group_link, needs_mentoring, status)
+       values (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+      [
+        leaderId,
+        input.category_id,
+        input.title,
+        input.beneficiary_name,
+        input.location,
+        input.description,
+        input.target_amount,
+        input.leader_contact,
+        input.group_link ?? null,
+        needsMentoring ? 1 : 0,
+        initialStatus,
+      ]
+    );
+
+    const data = await fetchCampaignById(result.insertId, { id: leaderId, role: "team_leader" });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function update(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const input = req.body;
+
+    const sets: string[] = [];
+    const params: unknown[] = [];
+
+    if (input.description !== undefined) {
+      sets.push("description = ?");
+      params.push(input.description);
+    }
+    if (input.leader_contact !== undefined) {
+      sets.push("leader_contact = ?");
+      params.push(input.leader_contact);
+    }
+    if (input.group_link !== undefined) {
+      sets.push("group_link = ?");
+      params.push(input.group_link);
+    }
+
+    if (sets.length > 0) {
+      params.push(campaignId);
+      await pool.query(`update campaigns set ${sets.join(", ")} where id = ?`, params);
+    }
+
+    const data = await fetchCampaignById(campaignId, req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function complete(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+
+    const [rows] = await pool.query<CampaignRow[]>(
+      "select id, status from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (rows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+    if (rows[0].status !== "active") {
+      throw fail.badRequest("Kampanye hanya bisa diselesaikan dari status active");
+    }
+
+    await pool.query("update campaigns set status = 'completed' where id = ?", [campaignId]);
+    const data = await fetchCampaignById(campaignId, req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}

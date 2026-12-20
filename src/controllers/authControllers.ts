@@ -1,0 +1,149 @@
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import { calculateAge } from "../utils/age.ts";
+import type { UserRole } from "../middlewares/authMiddleware.ts";
+import type { UserProfile } from "../types/authTypes.ts";
+
+interface DbUserRow extends RowDataPacket {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  password_hash: string;
+  birth_date: Date | string;
+  role: UserRole;
+  created_at: Date | string;
+}
+
+function toUserProfile(row: DbUserRow): UserProfile {
+  const birthDateStr =
+    row.birth_date instanceof Date
+      ? row.birth_date.toISOString().slice(0, 10)
+      : String(row.birth_date).slice(0, 10);
+  const age = calculateAge(birthDateStr);
+
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    birth_date: birthDateStr,
+    age,
+    age_tier: age < 17 ? "<17" : "17+",
+    role: row.role,
+    created_at:
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : String(row.created_at),
+  };
+}
+
+function signToken(id: number, role: UserRole): string {
+  return jwt.sign({ id, role }, process.env.JWT_SECRET as string, {
+    expiresIn: "7d",
+  });
+}
+
+export async function register(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { full_name, phone, password, birth_date } = req.body;
+    const email = String(req.body.email).toLowerCase();
+
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "select id from `user` where email = ? limit 1",
+      [email]
+    );
+    if (existing.length > 0) throw fail.conflict("Email sudah terdaftar");
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into \`user\` (full_name, email, phone, password_hash, birth_date, role)
+       values (?, ?, ?, ?, ?, 'user')`,
+      [full_name, email, phone ?? null, passwordHash, birth_date]
+    );
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where id = ? limit 1`,
+      [result.insertId]
+    );
+
+    const user = toUserProfile(rows[0]);
+    res.status(201).json({ success: true, data: { token: signToken(user.id, user.role), user } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function login(req: Request, res: Response, next: NextFunction) {
+  try {
+    const email = String(req.body.email).toLowerCase();
+    const { password } = req.body;
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where email = ? limit 1`,
+      [email]
+    );
+    if (rows.length === 0) throw fail.unauthorized("Email atau password salah");
+
+    const match = await bcrypt.compare(password, rows[0].password_hash);
+    if (!match) throw fail.unauthorized("Email atau password salah");
+
+    const user = toUserProfile(rows[0]);
+    res.json({ success: true, data: { token: signToken(user.id, user.role), user } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function me(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where id = ? limit 1`,
+      [req.user.id]
+    );
+    if (rows.length === 0) throw fail.notFound("Akun tidak ditemukan");
+    res.json({ success: true, data: toUserProfile(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateMe(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const sets: string[] = [];
+    const params: unknown[] = [];
+
+    if (req.body.full_name !== undefined) {
+      sets.push("full_name = ?");
+      params.push(req.body.full_name);
+    }
+    if (req.body.phone !== undefined) {
+      sets.push("phone = ?");
+      params.push(req.body.phone);
+    }
+
+    if (sets.length > 0) {
+      params.push(req.user.id);
+      await pool.query(`update \`user\` set ${sets.join(", ")} where id = ?`, params);
+    }
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where id = ? limit 1`,
+      [req.user.id]
+    );
+    if (rows.length === 0) throw fail.notFound("Akun tidak ditemukan");
+    res.json({ success: true, data: toUserProfile(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+}
