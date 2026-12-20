@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-primary: #083E2F;
+  --color-primary-hover: #062E23;
+  --color-on-primary: #FAF8F2;
+  --color-surface: #FAF8F2;
+  --color-on-surface: #1C1D1D;
+  --color-surface-card: #F2EBCD;
+  --color-on-surface-card: #1C1D1D;
+  --color-surface-elevated: #FFFFFF;
+  --color-on-surface-elevated: #1C1D1D;
+  --color-on-surface-secondary: #48544E;
+  --color-on-surface-muted: #6B726E;
+  --color-outline: #D5CEB8;
+  --color-warning: #F4BB35;
+  --color-on-warning: #1C1D1D;
+  --color-olive: #7E7D32;
+  --color-on-olive: #0D0D0D;
+  --color-sage: #3B5B4F;
+  --color-on-sage: #FAF8F2;
+  --color-error: #B91C1C;
+  --color-on-error: #FFFFFF;
+  --color-error-surface: #FEF2F2;
+  --color-on-error-surface: #B91C1C;
+
+  --font-display: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-headline: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-body: var(--font-alata), "Alata", sans-serif;
+  --font-label: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-mono: var(--font-source-code-pro), "Source Code Pro", monospace;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
