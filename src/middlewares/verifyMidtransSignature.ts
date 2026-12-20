@@ -1,29 +1,59 @@
 import crypto from "crypto";
-import type { NextFunction, Request, Response } from "express";
-import { fail } from "../utils/fail.ts";
+import type { Request, Response, NextFunction } from "express";
 
-export function verifyMidtransSignature(req: Request, _res: Response, next: NextFunction) {
+export function verifyMidtransSignature(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   const { order_id, status_code, gross_amount, signature_key } = req.body ?? {};
-  const serverKey = process.env.MIDTRANS_SERVER_KEY || "";
-
-  if (!order_id || !status_code || !gross_amount || !signature_key) {
-    return next(fail.badRequest("Payload notifikasi Midtrans tidak lengkap"));
-  }
+  const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim() ?? "";
 
   const expectedSignature = crypto
     .createHash("sha512")
     .update(`${order_id}${status_code}${gross_amount}${serverKey}`)
     .digest("hex");
 
-  const actualBuf = Buffer.from(String(signature_key));
-  const expectedBuf = Buffer.from(expectedSignature);
+  console.log("MIDTRANS_SIG_DEBUG", {
+    order_id,
+    status_code,
+    gross_amount,
+    serverKeyLength: serverKey.length,
+    receivedPrefix:
+      typeof signature_key === "string" ? signature_key.slice(0, 12) : null,
+    expectedPrefix: expectedSignature.slice(0, 12),
+    match:
+      typeof signature_key === "string" &&
+      expectedSignature.toLowerCase() === signature_key.toLowerCase(),
+  });
 
   if (
-    actualBuf.length !== expectedBuf.length ||
-    !crypto.timingSafeEqual(actualBuf, expectedBuf)
+    !order_id ||
+    !status_code ||
+    !gross_amount ||
+    !signature_key ||
+    !serverKey
   ) {
-    return next(fail.forbidden("Signature Midtrans tidak valid"));
+    return res.status(403).json({
+      success: false,
+      code: "FORBIDDEN",
+      message: "Signature Midtrans tidak valid",
+    });
   }
 
-  next();
+  const receivedBuf = Buffer.from(String(signature_key).toLowerCase(), "utf8");
+  const expectedBuf = Buffer.from(expectedSignature.toLowerCase(), "utf8");
+
+  if (
+    receivedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(receivedBuf, expectedBuf)
+  ) {
+    return res.status(403).json({
+      success: false,
+      code: "FORBIDDEN",
+      message: "Signature Midtrans tidak valid",
+    });
+  }
+
+  return next();
 }
