@@ -15,14 +15,20 @@ import {
 } from "../utils/midtransStatus.ts";
 
 async function syncCampaignCollectedAmount(campaignId: number) {
+  const safeCampaignId = Number(campaignId);
+  if (!Number.isInteger(safeCampaignId) || safeCampaignId <= 0) return;
+
   await pool.query(
     `update campaigns c
      set c.collected_amount = coalesce((
-       select sum(amount) from campaign_contributions
-       where campaign_id = ? and type = 'money' and status = 'verified'
+       select sum(amount)
+       from campaign_contributions
+       where campaign_id = ?
+         and type = 'money'
+         and status = 'verified'
      ), 0)
      where c.id = ?`,
-    [campaignId, campaignId]
+    [safeCampaignId, safeCampaignId],
   );
 }
 
@@ -36,7 +42,7 @@ async function applyMidtransStatus(status: {
     `select id, campaign_id, amount, status, payment_status
      from campaign_contributions
      where midtrans_order_id = ? limit 1`,
-    [status.order_id]
+    [status.order_id],
   );
 
   if (rows.length === 0) {
@@ -53,7 +59,7 @@ async function applyMidtransStatus(status: {
 
   const mapped = mapMidtransToContributionStatus(
     status.transaction_status,
-    status.fraud_status
+    status.fraud_status,
   );
 
   await pool.query(
@@ -61,10 +67,13 @@ async function applyMidtransStatus(status: {
      set payment_status = ?,
          status = case when ? = 'verified' then 'verified' else status end
      where id = ?`,
-    [status.transaction_status, mapped.contributionStatus, row.id]
+    [status.transaction_status, mapped.contributionStatus, row.id],
   );
 
-  if (mapped.isFinalSuccess || isMidtransPaid(status.transaction_status, status.fraud_status)) {
+  if (
+    mapped.isFinalSuccess ||
+    isMidtransPaid(status.transaction_status, status.fraud_status)
+  ) {
     await syncCampaignCollectedAmount(Number(row.campaign_id));
   }
 
@@ -81,12 +90,13 @@ export async function list(req: Request, res: Response, next: NextFunction) {
     const campaignId = Number(req.params.id);
     const [campaigns] = await pool.query<RowDataPacket[]>(
       "select leader_id from campaigns where id = ? limit 1",
-      [campaignId]
+      [campaignId],
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
     const isPrivileged =
-      req.user && (req.user.role === "admin" || req.user.id === campaigns[0].leader_id);
+      req.user &&
+      (req.user.role === "admin" || req.user.id === campaigns[0].leader_id);
 
     if (isPrivileged) {
       const [rows] = await pool.query<RowDataPacket[]>(
@@ -95,7 +105,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
          join \`user\` u on u.id = cc.user_id
          where cc.campaign_id = ?
          order by cc.created_at desc`,
-        [campaignId]
+        [campaignId],
       );
       return res.json({ success: true, data: rows });
     }
@@ -106,7 +116,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
        join \`user\` u on u.id = cc.user_id
        where cc.campaign_id = ? and cc.status = 'verified'
        order by cc.created_at desc`,
-      [campaignId]
+      [campaignId],
     );
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -127,13 +137,13 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
       "select id, title from campaigns where id = ? limit 1",
-      [campaignId]
+      [campaignId],
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
     const [users] = await pool.query<RowDataPacket[]>(
       "select full_name, email, phone from `user` where id = ? limit 1",
-      [userId]
+      [userId],
     );
     if (users.length === 0) throw fail.notFound("User tidak ditemukan");
 
@@ -142,13 +152,21 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         `insert into campaign_contributions
           (campaign_id, user_id, type, amount, description, status)
          values (?, ?, ?, ?, ?, 'pledged')`,
-        [campaignId, userId, input.type, input.amount, input.description ?? null]
+        [
+          campaignId,
+          userId,
+          input.type,
+          input.amount,
+          input.description ?? null,
+        ],
       );
       const [rows] = await pool.query<RowDataPacket[]>(
         "select * from campaign_contributions where id = ? limit 1",
-        [result.insertId]
+        [result.insertId],
       );
-      return res.status(201).json({ success: true, data: { contribution: rows[0], snap: null } });
+      return res
+        .status(201)
+        .json({ success: true, data: { contribution: rows[0], snap: null } });
     }
 
     const orderId = `AKSI-${campaignId}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
@@ -167,15 +185,24 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       `insert into campaign_contributions
         (campaign_id, user_id, type, amount, description, status, midtrans_order_id, payment_status, snap_token)
        values (?, ?, 'money', ?, ?, 'pledged', ?, 'pending', ?)`,
-      [campaignId, userId, input.amount, input.description ?? null, orderId, snap.token]
+      [
+        campaignId,
+        userId,
+        input.amount,
+        input.description ?? null,
+        orderId,
+        snap.token,
+      ],
     );
 
     const [rows] = await pool.query<RowDataPacket[]>(
       "select * from campaign_contributions where id = ? limit 1",
-      [result.insertId]
+      [result.insertId],
     );
 
-    res.status(201).json({ success: true, data: { contribution: rows[0], snap } });
+    res
+      .status(201)
+      .json({ success: true, data: { contribution: rows[0], snap } });
   } catch (err) {
     next(err);
   }
@@ -189,7 +216,7 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
 
     const [rows] = await pool.query<RowDataPacket[]>(
       "select id, status from campaign_contributions where id = ? and campaign_id = ? limit 1",
-      [contribId, campaignId]
+      [contribId, campaignId],
     );
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
 
@@ -197,14 +224,14 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
       `update campaign_contributions
        set status = 'verified', verified_by = ?
        where id = ? and campaign_id = ?`,
-      [req.user.id, contribId, campaignId]
+      [req.user.id, contribId, campaignId],
     );
 
     await syncCampaignCollectedAmount(campaignId);
 
     const [updated] = await pool.query<RowDataPacket[]>(
       "select * from campaign_contributions where id = ? limit 1",
-      [contribId]
+      [contribId],
     );
     res.json({ success: true, data: updated[0] });
   } catch (err) {
@@ -215,7 +242,7 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
 export async function midtransNotification(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   try {
     const payload = req.body ?? {};
@@ -229,7 +256,9 @@ export async function midtransNotification(
       });
     }
 
-    const liveStatus = await getMidtransTransactionStatus(String(payload.order_id));
+    const liveStatus = await getMidtransTransactionStatus(
+      String(payload.order_id),
+    );
     if (!liveStatus) {
       return res.status(200).json({
         success: true,
@@ -247,7 +276,7 @@ export async function midtransNotification(
 export async function syncPaymentStatus(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   try {
     const contribId = Number(req.params.contribId);
@@ -255,7 +284,7 @@ export async function syncPaymentStatus(
       `select id, campaign_id, midtrans_order_id, payment_status, status
        from campaign_contributions
        where id = ? limit 1`,
-      [contribId]
+      [contribId],
     );
 
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
@@ -265,14 +294,16 @@ export async function syncPaymentStatus(
       return res.json({ success: true, data: row });
     }
 
-    const liveStatus = await getMidtransTransactionStatus(String(row.midtrans_order_id));
+    const liveStatus = await getMidtransTransactionStatus(
+      String(row.midtrans_order_id),
+    );
     if (liveStatus) {
       await applyMidtransStatus(liveStatus);
     }
 
     const [fresh] = await pool.query<RowDataPacket[]>(
       "select * from campaign_contributions where id = ? limit 1",
-      [contribId]
+      [contribId],
     );
     return res.json({ success: true, data: fresh[0] });
   } catch (err) {
