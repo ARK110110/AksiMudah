@@ -3,8 +3,16 @@ import type { NextFunction, Request, Response } from "express";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
-import { createMidtransSnapTransaction } from "../config/midtrans.ts";
-import { mapMidtransToContributionStatus } from "../utils/midtransStatus.ts";
+import {
+  createMidtransSnapTransaction,
+  getMidtransConfig,
+  getMidtransTransactionStatus,
+} from "../config/midtrans.ts";
+import {
+  isMidtransPaid,
+  mapMidtransToContributionStatus,
+  verifyMidtransSignaturePayload,
+} from "../utils/midtransStatus.ts";
 
 async function syncCampaignCollectedAmount(campaignId: number) {
   await pool.query(
@@ -16,6 +24,56 @@ async function syncCampaignCollectedAmount(campaignId: number) {
      where c.id = ?`,
     [campaignId, campaignId]
   );
+}
+
+async function applyMidtransStatus(status: {
+  order_id: string;
+  transaction_status: string;
+  fraud_status?: string;
+  gross_amount: string | number;
+}) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `select id, campaign_id, amount, status, payment_status
+     from campaign_contributions
+     where midtrans_order_id = ? limit 1`,
+    [status.order_id]
+  );
+
+  if (rows.length === 0) {
+    return { ignored: true, reason: "order_not_found" as const };
+  }
+
+  const row = rows[0];
+  const expectedAmount = Math.round(Number(row.amount));
+  const incomingAmount = Math.round(Number(status.gross_amount));
+
+  if (Number.isNaN(incomingAmount) || incomingAmount !== expectedAmount) {
+    throw fail.badRequest("Nominal gross_amount tidak cocok dengan order");
+  }
+
+  const mapped = mapMidtransToContributionStatus(
+    status.transaction_status,
+    status.fraud_status
+  );
+
+  await pool.query(
+    `update campaign_contributions
+     set payment_status = ?,
+         status = case when ? = 'verified' then 'verified' else status end
+     where id = ?`,
+    [status.transaction_status, mapped.contributionStatus, row.id]
+  );
+
+  if (mapped.isFinalSuccess || isMidtransPaid(status.transaction_status, status.fraud_status)) {
+    await syncCampaignCollectedAmount(Number(row.campaign_id));
+  }
+
+  return {
+    ignored: false,
+    order_id: status.order_id,
+    payment_status: status.transaction_status,
+    status: mapped.contributionStatus,
+  };
 }
 
 export async function list(req: Request, res: Response, next: NextFunction) {
@@ -154,54 +212,69 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
   }
 }
 
-export async function midtransNotification(req: Request, res: Response, next: NextFunction) {
+export async function midtransNotification(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
   try {
-    const payload = req.body as {
-      order_id: string;
-      transaction_status: string;
-      fraud_status?: string;
-      gross_amount: string | number;
-    };
+    const payload = req.body ?? {};
+    const { serverKey } = getMidtransConfig();
 
-    const [rows] = await pool.query<RowDataPacket[]>(
-      "select id, campaign_id, amount, status from campaign_contributions where midtrans_order_id = ? limit 1",
-      [payload.order_id]
-    );
-    if (rows.length === 0) {
-      return res.json({ success: true, data: { ignored: true, reason: "order_not_found" } });
+    if (!verifyMidtransSignaturePayload(payload, serverKey)) {
+      return res.status(403).json({
+        success: false,
+        code: "FORBIDDEN",
+        message: "Signature Midtrans tidak valid",
+      });
     }
+
+    const liveStatus = await getMidtransTransactionStatus(String(payload.order_id));
+    if (!liveStatus) {
+      return res.status(200).json({
+        success: true,
+        data: { ignored: true, reason: "unknown_or_test_transaction" },
+      });
+    }
+
+    const result = await applyMidtransStatus(liveStatus);
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function syncPaymentStatus(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const contribId = Number(req.params.contribId);
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `select id, campaign_id, midtrans_order_id, payment_status, status
+       from campaign_contributions
+       where id = ? limit 1`,
+      [contribId]
+    );
+
+    if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
 
     const row = rows[0];
-    const expectedAmount = Number(row.amount);
-    const incomingAmount = Number(payload.gross_amount);
-    if (Number.isNaN(incomingAmount) || incomingAmount !== expectedAmount) {
-      throw fail.badRequest("Nominal gross_amount tidak cocok dengan order");
+    if (!row.midtrans_order_id) {
+      return res.json({ success: true, data: row });
     }
 
-    const mapped = mapMidtransToContributionStatus(
-      payload.transaction_status,
-      payload.fraud_status
-    );
-
-    await pool.query(
-      `update campaign_contributions
-       set payment_status = ?, status = case when ? = 'verified' then 'verified' else status end
-       where id = ?`,
-      [payload.transaction_status, mapped.contributionStatus, row.id]
-    );
-
-    if (mapped.isFinalSuccess) {
-      await syncCampaignCollectedAmount(Number(row.campaign_id));
+    const liveStatus = await getMidtransTransactionStatus(String(row.midtrans_order_id));
+    if (liveStatus) {
+      await applyMidtransStatus(liveStatus);
     }
 
-    res.json({
-      success: true,
-      data: {
-        order_id: payload.order_id,
-        payment_status: payload.transaction_status,
-        status: mapped.contributionStatus,
-      },
-    });
+    const [fresh] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_contributions where id = ? limit 1",
+      [contribId]
+    );
+    return res.json({ success: true, data: fresh[0] });
   } catch (err) {
     next(err);
   }

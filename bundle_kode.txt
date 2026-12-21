@@ -1,0 +1,2107 @@
+﻿========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\app.ts
+========================================
+import express, { type NextFunction, type Request, type Response } from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import { AppError } from "./utils/fail.ts";
+import { authRouter, userRouter } from "./routes/authRoutes.ts";
+import { leaderQualificationsRouter } from "./routes/leaderQualificationRoutes.ts";
+import { categoriesRouter } from "./routes/categoryRoutes.ts";
+import { campaignsRouter } from "./routes/campaignRoutes.ts";
+import {
+  campaignMembersRouter,
+  myMembershipsRouter,
+} from "./routes/memberRoutes.ts";
+import {
+  campaignContributionsRouter,
+  paymentsRouter,
+} from "./routes/contributionRoutes.ts";
+import { campaignProofsRouter } from "./routes/proofRoutes.ts";
+import { reviewsRouter } from "./routes/reviewRoutes.ts";
+
+dotenv.config();
+
+const app = express();
+
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true }));
+
+app.get("/health", (_req: Request, res: Response) => {
+  res.json({ success: true, message: "AksiMudah API running" });
+});
+
+app.use("/api/auth", authRouter);
+app.use("/api/users", userRouter);
+app.use("/api/leader-qualifications", leaderQualificationsRouter);
+app.use("/api/categories", categoriesRouter);
+app.use("/api/campaigns", campaignsRouter);
+app.use("/api/campaigns", campaignMembersRouter);
+app.use("/api/campaigns", campaignContributionsRouter);
+app.use("/api/campaigns", campaignProofsRouter);
+app.use("/api/campaigns", reviewsRouter);
+app.use("/api/my-memberships", myMembershipsRouter);
+app.use("/api/payments", paymentsRouter);
+
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({
+    success: false,
+    code: "NOT_FOUND",
+    message: "Endpoint tidak ditemukan",
+  });
+});
+
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof AppError) {
+    return res.status(err.statusCode).json({
+      success: false,
+      code: err.code,
+      message: err.message,
+      ...(err.details !== undefined ? { details: err.details } : {}),
+    });
+  }
+
+  const multerErr = err as { code?: string; message?: string };
+  if (multerErr?.code === "LIMIT_FILE_SIZE") {
+    return res.status(400).json({
+      success: false,
+      code: "FILE_TOO_LARGE",
+      message: "Ukuran file maksimal 5MB",
+    });
+  }
+
+  console.error("[ERROR]", err);
+  res.status(500).json({
+    success: false,
+    code: "INTERNAL_SERVER_ERROR",
+    message: "Terjadi kesalahan pada server",
+  });
+});
+
+const port = Number(process.env.PORT || 4000);
+app.listen(port, () => {
+  console.log(`AksiMudah backend listening on http://localhost:${port}`);
+});
+
+export default app;
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\config\cloudinary.ts
+========================================
+import { v2 as cloudinary } from "cloudinary";
+import { CloudinaryStorage } from "multer-storage-cloudinary";
+import multer from "multer";
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+const proofStorage = new CloudinaryStorage({
+  cloudinary,
+  params: async (_req, _file) => ({
+    folder: "aksimudah/proofs",
+    allowed_formats: ["jpg", "jpeg", "png", "webp"],
+    transformation: [{ quality: "auto", fetch_format: "auto" }],
+  }),
+});
+
+export const uploadProofImage = multer({
+  storage: proofStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+export { cloudinary };
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\config\midtrans.ts
+========================================
+const serverKey = process.env.MIDTRANS_SERVER_KEY || "";
+const isProduction = process.env.MIDTRANS_IS_PRODUCTION === "true";
+
+export const midtransConfig = {
+  serverKey,
+  clientKey: process.env.MIDTRANS_CLIENT_KEY || "",
+  isProduction,
+  snapUrl: isProduction
+    ? "https://app.midtrans.com/snap/v1/transactions"
+    : "https://app.sandbox.midtrans.com/snap/v1/transactions",
+  authHeader: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`,
+};
+
+export interface CreateSnapPayload {
+  orderId: string;
+  grossAmount: number;
+  customer: {
+    firstName: string;
+    email: string;
+    phone?: string | null;
+  };
+  itemName: string;
+}
+
+export async function createMidtransSnapTransaction(
+  payload: CreateSnapPayload
+): Promise<{ token: string; redirect_url: string }> {
+  const res = await fetch(midtransConfig.snapUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: midtransConfig.authHeader,
+    },
+    body: JSON.stringify({
+      transaction_details: {
+        order_id: payload.orderId,
+        gross_amount: payload.grossAmount,
+      },
+      item_details: [
+        {
+          id: payload.orderId,
+          price: payload.grossAmount,
+          quantity: 1,
+          name: payload.itemName.slice(0, 50),
+        },
+      ],
+      customer_details: {
+        first_name: payload.customer.firstName,
+        email: payload.customer.email,
+        phone: payload.customer.phone ?? undefined,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Midtrans Snap error (${res.status}): ${errText}`);
+  }
+
+  return (await res.json()) as { token: string; redirect_url: string };
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\authControllers.ts
+========================================
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import { calculateAge } from "../utils/age.ts";
+import type { UserRole } from "../middlewares/authMiddleware.ts";
+import type { UserProfile } from "../types/authTypes.ts";
+
+interface DbUserRow extends RowDataPacket {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  password_hash: string;
+  birth_date: Date | string;
+  role: UserRole;
+  created_at: Date | string;
+}
+
+function toUserProfile(row: DbUserRow): UserProfile {
+  const birthDateStr =
+    row.birth_date instanceof Date
+      ? row.birth_date.toISOString().slice(0, 10)
+      : String(row.birth_date).slice(0, 10);
+  const age = calculateAge(birthDateStr);
+
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    birth_date: birthDateStr,
+    age,
+    age_tier: age < 17 ? "<17" : "17+",
+    role: row.role,
+    created_at:
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : String(row.created_at),
+  };
+}
+
+function signToken(id: number, role: UserRole): string {
+  return jwt.sign({ id, role }, process.env.JWT_SECRET as string, {
+    expiresIn: "7d",
+  });
+}
+
+export async function register(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { full_name, phone, password, birth_date } = req.body;
+    const email = String(req.body.email).toLowerCase();
+
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "select id from `user` where email = ? limit 1",
+      [email]
+    );
+    if (existing.length > 0) throw fail.conflict("Email sudah terdaftar");
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into \`user\` (full_name, email, phone, password_hash, birth_date, role)
+       values (?, ?, ?, ?, ?, 'user')`,
+      [full_name, email, phone ?? null, passwordHash, birth_date]
+    );
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where id = ? limit 1`,
+      [result.insertId]
+    );
+
+    const user = toUserProfile(rows[0]);
+    res.status(201).json({ success: true, data: { token: signToken(user.id, user.role), user } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function login(req: Request, res: Response, next: NextFunction) {
+  try {
+    const email = String(req.body.email).toLowerCase();
+    const { password } = req.body;
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where email = ? limit 1`,
+      [email]
+    );
+    if (rows.length === 0) throw fail.unauthorized("Email atau password salah");
+
+    const match = await bcrypt.compare(password, rows[0].password_hash);
+    if (!match) throw fail.unauthorized("Email atau password salah");
+
+    const user = toUserProfile(rows[0]);
+    res.json({ success: true, data: { token: signToken(user.id, user.role), user } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function me(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where id = ? limit 1`,
+      [req.user.id]
+    );
+    if (rows.length === 0) throw fail.notFound("Akun tidak ditemukan");
+    res.json({ success: true, data: toUserProfile(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateMe(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const sets: string[] = [];
+    const params: unknown[] = [];
+
+    if (req.body.full_name !== undefined) {
+      sets.push("full_name = ?");
+      params.push(req.body.full_name);
+    }
+    if (req.body.phone !== undefined) {
+      sets.push("phone = ?");
+      params.push(req.body.phone);
+    }
+
+    if (sets.length > 0) {
+      params.push(req.user.id);
+      await pool.query(`update \`user\` set ${sets.join(", ")} where id = ?`, params);
+    }
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+       from \`user\` where id = ? limit 1`,
+      [req.user.id]
+    );
+    if (rows.length === 0) throw fail.notFound("Akun tidak ditemukan");
+    res.json({ success: true, data: toUserProfile(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\campaignControllers.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import { calculateAge, evaluateCampaignLimits } from "../utils/age.ts";
+import type { JwtUserPayload } from "../middlewares/authMiddleware.ts";
+
+interface CampaignRow extends RowDataPacket {
+  id: number;
+  leader_id: number;
+  category_id: number;
+  title: string;
+  beneficiary_name: string;
+  location: string;
+  description: string;
+  target_amount: number;
+  collected_amount: number;
+  leader_contact: string;
+  group_link: string | null;
+  needs_mentoring: number | boolean;
+  status: string;
+  created_at: Date | string;
+}
+
+async function fetchCampaignById(campaignId: number, user?: JwtUserPayload) {
+  const [rows] = await pool.query<CampaignRow[]>(
+    `select
+      c.*, cat.name as category_name,
+      coalesce((
+        select sum(amount) from campaign_contributions
+        where campaign_id = c.id and type = 'money' and status = 'verified'
+      ), 0) as live_collected_amount
+     from campaigns c
+     join categories cat on cat.id = c.category_id
+     where c.id = ? limit 1`,
+    [campaignId]
+  );
+  if (rows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+  const campaign = rows[0];
+  let canSeeGroupLink = false;
+
+  if (user) {
+    if (user.role === "admin" || user.id === campaign.leader_id) {
+      canSeeGroupLink = true;
+    } else {
+      const [memberRows] = await pool.query<RowDataPacket[]>(
+        "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
+        [campaignId, user.id]
+      );
+      if (memberRows.length > 0 && memberRows[0].status === "approved") {
+        canSeeGroupLink = true;
+      }
+    }
+  }
+
+  const { group_link, ...rest } = campaign;
+  return {
+    ...rest,
+    collected_amount: Number((campaign as RowDataPacket).live_collected_amount ?? 0),
+    group_link: canSeeGroupLink ? group_link : null,
+  };
+}
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const category_id = req.query.category_id ? Number(req.query.category_id) : undefined;
+    const status = req.query.status as string | undefined;
+    const search = req.query.search as string | undefined;
+
+    const wheres: string[] = [];
+    const params: unknown[] = [];
+
+    if (category_id) {
+      wheres.push("c.category_id = ?");
+      params.push(category_id);
+    }
+    if (status) {
+      wheres.push("c.status = ?");
+      params.push(status);
+    } else {
+      wheres.push("c.status = 'active'");
+    }
+    if (search) {
+      wheres.push("(c.title like ? or c.location like ? or c.beneficiary_name like ?)");
+      const q = `%${search}%`;
+      params.push(q, q, q);
+    }
+
+    const sql = `
+      select
+        c.id, c.leader_id, c.category_id, cat.name as category_name,
+        c.title, c.beneficiary_name, c.location, c.description,
+        c.target_amount,
+        coalesce(sum_v.verified_money, 0) as collected_amount,
+        c.leader_contact, c.needs_mentoring, c.status, c.created_at
+      from campaigns c
+      join categories cat on cat.id = c.category_id
+      left join (
+        select campaign_id, sum(amount) as verified_money
+        from campaign_contributions
+        where type = 'money' and status = 'verified'
+        group by campaign_id
+      ) sum_v on sum_v.campaign_id = c.id
+      ${wheres.length ? `where ${wheres.join(" and ")}` : ""}
+      order by c.created_at desc
+    `;
+
+    const [rows] = await pool.query<RowDataPacket[]>(sql, params);
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getById(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await fetchCampaignById(Number(req.params.id), req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const leaderId = req.user.id;
+    const input = req.body;
+
+    const [catRows] = await pool.query<RowDataPacket[]>(
+      "select id from categories where id = ? limit 1",
+      [input.category_id]
+    );
+    if (catRows.length === 0) throw fail.badRequest("category_id tidak valid");
+
+    const [userRows] = await pool.query<RowDataPacket[]>(
+      "select birth_date from `user` where id = ? limit 1",
+      [leaderId]
+    );
+    if (userRows.length === 0) throw fail.notFound("User tidak ditemukan");
+
+    const age = calculateAge(userRows[0].birth_date as Date | string);
+    const { needsMentoring, initialStatus } = evaluateCampaignLimits(age, input.target_amount);
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into campaigns
+        (leader_id, category_id, title, beneficiary_name, location, description,
+         target_amount, collected_amount, leader_contact, group_link, needs_mentoring, status)
+       values (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+      [
+        leaderId,
+        input.category_id,
+        input.title,
+        input.beneficiary_name,
+        input.location,
+        input.description,
+        input.target_amount,
+        input.leader_contact,
+        input.group_link ?? null,
+        needsMentoring ? 1 : 0,
+        initialStatus,
+      ]
+    );
+
+    const data = await fetchCampaignById(result.insertId, { id: leaderId, role: "team_leader" });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function update(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const input = req.body;
+
+    const sets: string[] = [];
+    const params: unknown[] = [];
+
+    if (input.description !== undefined) {
+      sets.push("description = ?");
+      params.push(input.description);
+    }
+    if (input.leader_contact !== undefined) {
+      sets.push("leader_contact = ?");
+      params.push(input.leader_contact);
+    }
+    if (input.group_link !== undefined) {
+      sets.push("group_link = ?");
+      params.push(input.group_link);
+    }
+
+    if (sets.length > 0) {
+      params.push(campaignId);
+      await pool.query(`update campaigns set ${sets.join(", ")} where id = ?`, params);
+    }
+
+    const data = await fetchCampaignById(campaignId, req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function complete(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+
+    const [rows] = await pool.query<CampaignRow[]>(
+      "select id, status from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (rows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+    if (rows[0].status !== "active") {
+      throw fail.badRequest("Kampanye hanya bisa diselesaikan dari status active");
+    }
+
+    await pool.query("update campaigns set status = 'completed' where id = ?", [campaignId]);
+    const data = await fetchCampaignById(campaignId, req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\categoryControllers.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+
+export async function list(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select id, name from categories order by name asc"
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    const name = req.body.name;
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "select id, name from categories where lower(name) = lower(?) limit 1",
+      [name]
+    );
+    if (existing.length > 0) throw fail.conflict("Nama kategori sudah ada");
+
+    const [result] = await pool.query<ResultSetHeader>(
+      "insert into categories (name) values (?)",
+      [name]
+    );
+    res.status(201).json({ success: true, data: { id: result.insertId, name } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function remove(req: Request, res: Response, next: NextFunction) {
+  try {
+    const id = Number(req.params.id);
+    const [result] = await pool.query<ResultSetHeader>(
+      "delete from categories where id = ?",
+      [id]
+    );
+    if (result.affectedRows === 0) throw fail.notFound("Kategori tidak ditemukan");
+    res.json({ success: true, data: { deleted: true, id } });
+  } catch (err: unknown) {
+    const mysqlErr = err as { errno?: number };
+    if (mysqlErr?.errno === 1451) {
+      return next(fail.conflict("Kategori tidak bisa dihapus karena masih dipakai kampanye"));
+    }
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\contributionControllers.ts
+========================================
+import crypto from "crypto";
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import { createMidtransSnapTransaction } from "../config/midtrans.ts";
+import { mapMidtransToContributionStatus } from "../utils/midtransStatus.ts";
+
+async function syncCampaignCollectedAmount(campaignId: number) {
+  await pool.query(
+    `update campaigns c
+     set c.collected_amount = coalesce((
+       select sum(amount) from campaign_contributions
+       where campaign_id = ? and type = 'money' and status = 'verified'
+     ), 0)
+     where c.id = ?`,
+    [campaignId, campaignId]
+  );
+}
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const [campaigns] = await pool.query<RowDataPacket[]>(
+      "select leader_id from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+    const isPrivileged =
+      req.user && (req.user.role === "admin" || req.user.id === campaigns[0].leader_id);
+
+    if (isPrivileged) {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `select cc.*, u.full_name as donor_name
+         from campaign_contributions cc
+         join \`user\` u on u.id = cc.user_id
+         where cc.campaign_id = ?
+         order by cc.created_at desc`,
+        [campaignId]
+      );
+      return res.json({ success: true, data: rows });
+    }
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `select cc.id, cc.campaign_id, cc.type, cc.amount, cc.description, cc.status, cc.created_at, u.full_name as donor_name
+       from campaign_contributions cc
+       join \`user\` u on u.id = cc.user_id
+       where cc.campaign_id = ? and cc.status = 'verified'
+       order by cc.created_at desc`,
+      [campaignId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const userId = req.user.id;
+    const input = req.body as {
+      type: "money" | "goods" | "skill" | "labor";
+      amount: number;
+      description?: string | null;
+    };
+
+    const [campaigns] = await pool.query<RowDataPacket[]>(
+      "select id, title from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+    const [users] = await pool.query<RowDataPacket[]>(
+      "select full_name, email, phone from `user` where id = ? limit 1",
+      [userId]
+    );
+    if (users.length === 0) throw fail.notFound("User tidak ditemukan");
+
+    if (input.type !== "money") {
+      const [result] = await pool.query<ResultSetHeader>(
+        `insert into campaign_contributions
+          (campaign_id, user_id, type, amount, description, status)
+         values (?, ?, ?, ?, ?, 'pledged')`,
+        [campaignId, userId, input.type, input.amount, input.description ?? null]
+      );
+      const [rows] = await pool.query<RowDataPacket[]>(
+        "select * from campaign_contributions where id = ? limit 1",
+        [result.insertId]
+      );
+      return res.status(201).json({ success: true, data: { contribution: rows[0], snap: null } });
+    }
+
+    const orderId = `AKSI-${campaignId}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
+    const snap = await createMidtransSnapTransaction({
+      orderId,
+      grossAmount: input.amount,
+      customer: {
+        firstName: users[0].full_name as string,
+        email: users[0].email as string,
+        phone: (users[0].phone as string | null) ?? null,
+      },
+      itemName: `Donasi ${campaigns[0].title as string}`,
+    });
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into campaign_contributions
+        (campaign_id, user_id, type, amount, description, status, midtrans_order_id, payment_status, snap_token)
+       values (?, ?, 'money', ?, ?, 'pledged', ?, 'pending', ?)`,
+      [campaignId, userId, input.amount, input.description ?? null, orderId, snap.token]
+    );
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_contributions where id = ? limit 1",
+      [result.insertId]
+    );
+
+    res.status(201).json({ success: true, data: { contribution: rows[0], snap } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function verify(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const contribId = Number(req.params.contribId);
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select id, status from campaign_contributions where id = ? and campaign_id = ? limit 1",
+      [contribId, campaignId]
+    );
+    if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
+
+    await pool.query(
+      `update campaign_contributions
+       set status = 'verified', verified_by = ?
+       where id = ? and campaign_id = ?`,
+      [req.user.id, contribId, campaignId]
+    );
+
+    await syncCampaignCollectedAmount(campaignId);
+
+    const [updated] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_contributions where id = ? limit 1",
+      [contribId]
+    );
+    res.json({ success: true, data: updated[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function midtransNotification(req: Request, res: Response, next: NextFunction) {
+  try {
+    const payload = req.body as {
+      order_id: string;
+      transaction_status: string;
+      fraud_status?: string;
+      gross_amount: string | number;
+    };
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select id, campaign_id, amount, status from campaign_contributions where midtrans_order_id = ? limit 1",
+      [payload.order_id]
+    );
+    if (rows.length === 0) {
+      return res.json({ success: true, data: { ignored: true, reason: "order_not_found" } });
+    }
+
+    const row = rows[0];
+    const expectedAmount = Number(row.amount);
+    const incomingAmount = Number(payload.gross_amount);
+    if (Number.isNaN(incomingAmount) || incomingAmount !== expectedAmount) {
+      throw fail.badRequest("Nominal gross_amount tidak cocok dengan order");
+    }
+
+    const mapped = mapMidtransToContributionStatus(
+      payload.transaction_status,
+      payload.fraud_status
+    );
+
+    await pool.query(
+      `update campaign_contributions
+       set payment_status = ?, status = case when ? = 'verified' then 'verified' else status end
+       where id = ?`,
+      [payload.transaction_status, mapped.contributionStatus, row.id]
+    );
+
+    if (mapped.isFinalSuccess) {
+      await syncCampaignCollectedAmount(Number(row.campaign_id));
+    }
+
+    res.json({
+      success: true,
+      data: {
+        order_id: payload.order_id,
+        payment_status: payload.transaction_status,
+        status: mapped.contributionStatus,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\leaderQualificationControllers.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import type { QualificationStatus } from "../types/leaderQualificationTypes.ts";
+
+interface QualificationRow extends RowDataPacket {
+  id: number;
+  user_id: number;
+  responsibility_answers: string;
+  motivation_reason: string;
+  verification_note: string | null;
+  interview_date: Date | string | null;
+  status: QualificationStatus;
+  reviewed_by: number | null;
+  created_at: Date | string;
+}
+
+function toMySQLDatetime(iso: string): string {
+  return new Date(iso).toISOString().slice(0, 19).replace("T", " ");
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const userId = req.user.id;
+    const input = req.body;
+
+    const [active] = await pool.query<RowDataPacket[]>(
+      `select id from leader_qualifications
+       where user_id = ? and status in ('pending', 'interview') limit 1`,
+      [userId],
+    );
+    if (active.length > 0) {
+      throw fail.conflict(
+        "Masih ada pengajuan kualifikasi leader yang sedang diproses",
+      );
+    }
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into leader_qualifications
+        (user_id, responsibility_answers, motivation_reason, status)
+       values (?, ?, ?, 'pending')`,
+      [userId, input.responsibility_answers, input.motivation_reason],
+    );
+
+    const [rows] = await pool.query<QualificationRow[]>(
+      "select * from leader_qualifications where id = ? limit 1",
+      [result.insertId],
+    );
+    res.status(201).json({ success: true, data: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function me(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const [rows] = await pool.query<QualificationRow[]>(
+      "select * from leader_qualifications where user_id = ? order by created_at desc",
+      [req.user.id],
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const status = req.query.status as QualificationStatus | undefined;
+
+    if (status) {
+      const [rows] = await pool.query<QualificationRow[]>(
+        `select lq.*, u.full_name, u.email, u.birth_date
+         from leader_qualifications lq
+         join \`user\` u on u.id = lq.user_id
+         where lq.status = ?
+         order by lq.created_at desc`,
+        [status],
+      );
+      return res.json({ success: true, data: rows });
+    }
+
+    const [rows] = await pool.query<QualificationRow[]>(
+      `select lq.*, u.full_name, u.email, u.birth_date
+       from leader_qualifications lq
+       join \`user\` u on u.id = lq.user_id
+       order by lq.created_at desc`,
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function review(req: Request, res: Response, next: NextFunction) {
+  const conn = await pool.getConnection();
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const qualificationId = Number(req.params.id);
+    const adminId = req.user.id;
+    const input = req.body as {
+      status: QualificationStatus;
+      verification_note?: string | null;
+      interview_date?: string | null;
+    };
+
+    await conn.beginTransaction();
+
+    const [rows] = await conn.query<QualificationRow[]>(
+      "select * from leader_qualifications where id = ? for update",
+      [qualificationId],
+    );
+    if (rows.length === 0)
+      throw fail.notFound("Pengajuan kualifikasi tidak ditemukan");
+
+    const current = rows[0];
+    let nextInterviewDate = current.interview_date;
+
+    if (input.interview_date !== undefined) {
+      nextInterviewDate = input.interview_date
+        ? toMySQLDatetime(input.interview_date)
+        : null;
+    } else if (input.status === "interview" && !current.interview_date) {
+      const autoDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      autoDate.setUTCHours(3, 0, 0, 0); // 10:00 WIB
+      nextInterviewDate = toMySQLDatetime(autoDate.toISOString());
+    }
+
+    const nextNote =
+      input.verification_note !== undefined
+        ? input.verification_note
+        : current.verification_note;
+
+    await conn.query(
+      `update leader_qualifications
+       set status = ?, verification_note = ?, interview_date = ?, reviewed_by = ?
+       where id = ?`,
+      [input.status, nextNote, nextInterviewDate, adminId, qualificationId],
+    );
+
+    if (input.status === "approved") {
+      await conn.query(
+        "update `user` set role = 'team_leader' where id = ? and role <> 'admin'",
+        [current.user_id],
+      );
+    }
+
+    const [updated] = await conn.query<QualificationRow[]>(
+      "select * from leader_qualifications where id = ? limit 1",
+      [qualificationId],
+    );
+
+    await conn.commit();
+    res.json({ success: true, data: updated[0] });
+  } catch (err) {
+    await conn.rollback();
+    next(err);
+  } finally {
+    conn.release();
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\memberControllers.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+
+export async function requestJoin(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const userId = req.user.id;
+    const donationPlan = req.body.donation_plan;
+
+    const [campaigns] = await pool.query<RowDataPacket[]>(
+      "select id from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "select id from campaign_members where campaign_id = ? and user_id = ? limit 1",
+      [campaignId, userId]
+    );
+    if (existing.length > 0) throw fail.conflict("Anda sudah mengajukan keanggotaan di kampanye ini");
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into campaign_members (campaign_id, user_id, donation_plan, status)
+       values (?, ?, ?, 'requested')`,
+      [campaignId, userId, donationPlan]
+    );
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_members where id = ? limit 1",
+      [result.insertId]
+    );
+    res.status(201).json({ success: true, data: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `select cm.*, u.full_name, u.email, u.phone
+       from campaign_members cm
+       join \`user\` u on u.id = cm.user_id
+       where cm.campaign_id = ?
+       order by cm.created_at desc`,
+      [campaignId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const memberId = Number(req.params.memberId);
+    const status = req.body.status as "approved" | "rejected";
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select id from campaign_members where id = ? and campaign_id = ? limit 1",
+      [memberId, campaignId]
+    );
+    if (rows.length === 0) throw fail.notFound("Data anggota tidak ditemukan");
+
+    const approvedAtSql = status === "approved" ? "current_timestamp" : "null";
+    await pool.query(
+      `update campaign_members
+       set status = ?, approved_at = ${approvedAtSql}
+       where id = ? and campaign_id = ?`,
+      [status, memberId, campaignId]
+    );
+
+    const [updated] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_members where id = ? limit 1",
+      [memberId]
+    );
+    res.json({ success: true, data: updated[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function myMemberships(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `select
+        cm.id, cm.campaign_id, cm.donation_plan, cm.status, cm.approved_at, cm.created_at,
+        c.title, c.location, c.status as campaign_status,
+        case when cm.status = 'approved' then c.group_link else null end as group_link
+       from campaign_members cm
+       join campaigns c on c.id = cm.campaign_id
+       where cm.user_id = ?
+       order by cm.created_at desc`,
+      [req.user.id]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\proofControllers.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `select cp.*, u.full_name as uploader_name
+       from campaign_proofs cp
+       join \`user\` u on u.id = cp.uploaded_by
+       where cp.campaign_id = ?
+       order by cp.created_at desc`,
+      [campaignId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const file = req.file as (Express.Multer.File & { path?: string }) | undefined;
+    const imageUrl = file?.path;
+    if (!imageUrl) return next(fail.badRequest("File gambar bukti wajib diunggah"));
+
+    const campaignId = Number(req.params.id);
+    const [campaigns] = await pool.query<RowDataPacket[]>(
+      "select leader_id from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+    const verifiedByLeader = Number(campaigns[0].leader_id) === req.user.id ? 1 : 0;
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `insert into campaign_proofs (campaign_id, uploaded_by, image_url, caption, verified_by_leader)
+       values (?, ?, ?, ?, ?)`,
+      [campaignId, req.user.id, imageUrl, req.body.caption ?? null, verifiedByLeader]
+    );
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_proofs where id = ? limit 1",
+      [result.insertId]
+    );
+    res.status(201).json({ success: true, data: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function verify(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const proofId = Number(req.params.proofId);
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "select id from campaign_proofs where id = ? and campaign_id = ? limit 1",
+      [proofId, campaignId]
+    );
+    if (rows.length === 0) throw fail.notFound("Bukti penyaluran tidak ditemukan");
+
+    await pool.query(
+      "update campaign_proofs set verified_by_leader = 1 where id = ? and campaign_id = ?",
+      [proofId, campaignId]
+    );
+
+    const [updated] = await pool.query<RowDataPacket[]>(
+      "select * from campaign_proofs where id = ? limit 1",
+      [proofId]
+    );
+    res.json({ success: true, data: updated[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function remove(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const proofId = Number(req.params.proofId);
+
+    const [result] = await pool.query<ResultSetHeader>(
+      "delete from campaign_proofs where id = ? and campaign_id = ?",
+      [proofId, campaignId]
+    );
+    if (result.affectedRows === 0) throw fail.notFound("Bukti penyaluran tidak ditemukan");
+    res.json({ success: true, data: { deleted: true, id: proofId } });
+  } catch (err) {
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\controllers\reviewControllers.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+
+export async function list(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `select cr.*, u.full_name as reviewer_name
+       from campaign_reviews cr
+       join \`user\` u on u.id = cr.reviewed_by
+       where cr.campaign_id = ?
+       order by cr.created_at desc`,
+      [campaignId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function create(req: Request, res: Response, next: NextFunction) {
+  const conn = await pool.getConnection();
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const adminId = req.user.id;
+    const input = req.body as {
+      status: "pending" | "needs_revision" | "approved" | "rejected";
+      note?: string | null;
+    };
+
+    await conn.beginTransaction();
+
+    const [campaigns] = await conn.query<RowDataPacket[]>(
+      "select id from campaigns where id = ? for update",
+      [campaignId]
+    );
+    if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+    const [result] = await conn.query<ResultSetHeader>(
+      `insert into campaign_reviews (campaign_id, reviewed_by, status, note)
+       values (?, ?, ?, ?)`,
+      [campaignId, adminId, input.status, input.note ?? null]
+    );
+
+    const statusMap: Record<string, string | null> = {
+      approved: "active",
+      needs_revision: "needs_revision",
+      rejected: "rejected",
+      pending: null,
+    };
+    const nextCampaignStatus = statusMap[input.status];
+    if (nextCampaignStatus) {
+      await conn.query("update campaigns set status = ? where id = ?", [
+        nextCampaignStatus,
+        campaignId,
+      ]);
+    }
+
+    const [rows] = await conn.query<RowDataPacket[]>(
+      "select * from campaign_reviews where id = ? limit 1",
+      [result.insertId]
+    );
+
+    await conn.commit();
+    res.status(201).json({ success: true, data: rows[0] });
+  } catch (err) {
+    await conn.rollback();
+    next(err);
+  } finally {
+    conn.release();
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\db\index.ts
+========================================
+import mysql from "mysql2/promise";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const sslCa = process.env.DB_SSL_CA
+  ? process.env.DB_SSL_CA.replace(/\\n/g, "\n")
+  : undefined;
+
+export const pool = mysql.createPool({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT || 11042),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+  ssl: sslCa ? { ca: sslCa, rejectUnauthorized: true } : { rejectUnauthorized: false },
+});
+
+export default pool;
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\middlewares\authMiddleware.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import jwt from "jsonwebtoken";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+import type { RowDataPacket } from "mysql2";
+
+export type UserRole = "user" | "team_leader" | "admin";
+
+export interface JwtUserPayload {
+  id: number;
+  role: UserRole;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: JwtUserPayload;
+    }
+  }
+}
+
+interface UserRow extends RowDataPacket {
+  id: number;
+  role: UserRole;
+}
+
+function extractToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return null;
+  return header.slice(7).trim();
+}
+
+export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
+  try {
+    const token = extractToken(req);
+    if (!token) throw fail.unauthorized("Token Bearer tidak ditemukan");
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as JwtUserPayload;
+    const [rows] = await pool.query<UserRow[]>(
+      "select id, role from `user` where id = ? limit 1",
+      [decoded.id]
+    );
+
+    if (rows.length === 0) throw fail.unauthorized("Akun tidak ditemukan");
+
+    req.user = { id: rows[0].id, role: rows[0].role };
+    next();
+  } catch (err) {
+    if (err instanceof jwt.JsonWebTokenError) {
+      return next(fail.unauthorized("Token tidak valid atau kedaluwarsa"));
+    }
+    next(err);
+  }
+}
+
+export async function optionalAuth(req: Request, _res: Response, next: NextFunction) {
+  const token = extractToken(req);
+  if (!token) return next();
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as JwtUserPayload;
+    const [rows] = await pool.query<UserRow[]>(
+      "select id, role from `user` where id = ? limit 1",
+      [decoded.id]
+    );
+    if (rows.length > 0) {
+      req.user = { id: rows[0].id, role: rows[0].role };
+    }
+  } catch {
+    // Abaikan token invalid pada route publik opsional
+  }
+  next();
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\middlewares\roleMiddleware.ts
+========================================
+import type { NextFunction, Request, Response } from "express";
+import { pool } from "../db/index.ts";
+import { fail } from "../utils/fail.ts";
+
+import type { RowDataPacket } from "mysql2";
+import type { UserRole } from "./authMiddleware.ts";
+
+interface CampaignOwnerRow extends RowDataPacket {
+  leader_id: number;
+}
+
+interface MemberRow extends RowDataPacket {
+  status: "requested" | "approved" | "rejected";
+}
+
+interface ProofRow extends RowDataPacket {
+  uploaded_by: number;
+  leader_id: number;
+}
+
+export function requireRole(...roles: UserRole[]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user) return next(fail.unauthorized());
+    if (!roles.includes(req.user.role)) {
+      return next(fail.forbidden("Role tidak memiliki izin untuk aksi ini"));
+    }
+    next();
+  };
+}
+
+export async function requireCampaignOwner(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+    const [rows] = await pool.query<CampaignOwnerRow[]>(
+      "select leader_id from campaigns where id = ? limit 1",
+      [campaignId],
+    );
+    if (rows.length === 0)
+      return next(fail.notFound("Kampanye tidak ditemukan"));
+    if (rows[0].leader_id !== req.user.id) {
+      return next(
+        fail.forbidden("Hanya team leader pemilik kampanye yang diizinkan"),
+      );
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function requireOwnerOrAdmin(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    if (req.user.role === "admin") return next();
+
+    const campaignId = Number(req.params.id);
+    const [rows] = await pool.query<CampaignOwnerRow[]>(
+      "select leader_id from campaigns where id = ? limit 1",
+      [campaignId],
+    );
+    if (rows.length === 0)
+      return next(fail.notFound("Kampanye tidak ditemukan"));
+    if (rows[0].leader_id !== req.user.id) {
+      return next(
+        fail.forbidden("Hanya pemilik kampanye atau admin yang diizinkan"),
+      );
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function requireApprovedMemberOrOwner(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    if (req.user.role === "admin") return next();
+
+    const campaignId = Number(req.params.id);
+    const [campaigns] = await pool.query<CampaignOwnerRow[]>(
+      "select leader_id from campaigns where id = ? limit 1",
+      [campaignId],
+    );
+    if (campaigns.length === 0)
+      return next(fail.notFound("Kampanye tidak ditemukan"));
+    if (campaigns[0].leader_id === req.user.id) return next();
+
+    const [members] = await pool.query<MemberRow[]>(
+      "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
+      [campaignId, req.user.id],
+    );
+    if (members.length === 0 || members[0].status !== "approved") {
+      return next(
+        fail.forbidden(
+          "Hanya anggota tim yang sudah approved atau leader yang diizinkan",
+        ),
+      );
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function requireProofDeletePermission(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    if (req.user.role === "admin") return next();
+
+    const campaignId = Number(req.params.id);
+    const proofId = Number(req.params.proofId);
+    const [rows] = await pool.query<ProofRow[]>(
+      `select cp.uploaded_by, c.leader_id
+       from campaign_proofs cp
+       join campaigns c on c.id = cp.campaign_id
+       where cp.id = ? and cp.campaign_id = ? limit 1`,
+      [proofId, campaignId],
+    );
+    if (rows.length === 0)
+      return next(fail.notFound("Bukti penyaluran tidak ditemukan"));
+
+    const isUploader = rows[0].uploaded_by === req.user.id;
+    const isOwner = rows[0].leader_id === req.user.id;
+    if (!isUploader && !isOwner) {
+      return next(fail.forbidden("Tidak berhak menghapus bukti ini"));
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\middlewares\validate.ts
+========================================
+import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { fail } from "../utils/fail.ts";
+
+export function validate(schema: z.ZodTypeAny) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const parsed = schema.safeParse({
+      body: req.body,
+      params: req.params,
+      query: req.query,
+    });
+    if (!parsed.success) {
+      return next(
+        fail.badRequest("Validasi input gagal", parsed.error.flatten().fieldErrors)
+      );
+    }
+    next();
+  };
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\middlewares\verifyMidtransSignature.ts
+========================================
+import crypto from "crypto";
+import type { Request, Response, NextFunction } from "express";
+
+export function verifyMidtransSignature(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  const { order_id, status_code, gross_amount, signature_key } = req.body ?? {};
+  const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim() ?? "";
+
+  const expectedSignature = crypto
+    .createHash("sha512")
+    .update(`${order_id}${status_code}${gross_amount}${serverKey}`)
+    .digest("hex");
+
+  console.log("MIDTRANS_SIG_DEBUG", {
+    order_id,
+    status_code,
+    gross_amount,
+    serverKeyLength: serverKey.length,
+    receivedPrefix:
+      typeof signature_key === "string" ? signature_key.slice(0, 12) : null,
+    expectedPrefix: expectedSignature.slice(0, 12),
+    match:
+      typeof signature_key === "string" &&
+      expectedSignature.toLowerCase() === signature_key.toLowerCase(),
+  });
+
+  if (
+    !order_id ||
+    !status_code ||
+    !gross_amount ||
+    !signature_key ||
+    !serverKey
+  ) {
+    return res.status(403).json({
+      success: false,
+      code: "FORBIDDEN",
+      message: "Signature Midtrans tidak valid",
+    });
+  }
+
+  const receivedBuf = Buffer.from(String(signature_key).toLowerCase(), "utf8");
+  const expectedBuf = Buffer.from(expectedSignature.toLowerCase(), "utf8");
+
+  if (
+    receivedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(receivedBuf, expectedBuf)
+  ) {
+    return res.status(403).json({
+      success: false,
+      code: "FORBIDDEN",
+      message: "Signature Midtrans tidak valid",
+    });
+  }
+
+  return next();
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\authRoutes.ts
+========================================
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { loginSchema, registerSchema, updateMeSchema } from "../validation/authValidation.ts";
+import * as authController from "../controllers/authControllers.ts";
+
+export const authRouter = Router();
+export const userRouter = Router();
+
+authRouter.post("/register", validate(registerSchema), authController.register);
+authRouter.post("/login", validate(loginSchema), authController.login);
+authRouter.get("/me", requireAuth, authController.me);
+
+userRouter.patch("/me", requireAuth, validate(updateMeSchema), authController.updateMe);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\campaignRoutes.ts
+========================================
+import { Router } from "express";
+import { optionalAuth, requireAuth } from "../middlewares/authMiddleware.ts";
+import { requireCampaignOwner, requireOwnerOrAdmin, requireRole } from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import {
+  campaignIdParamSchema,
+  createCampaignSchema,
+  listCampaignsSchema,
+  updateCampaignSchema,
+} from "../validation/campaignValidation.ts";
+import * as campaignController from "../controllers/campaignControllers.ts";
+
+export const campaignsRouter = Router();
+
+campaignsRouter.get("/", validate(listCampaignsSchema), campaignController.list);
+campaignsRouter.get("/:id", optionalAuth, validate(campaignIdParamSchema), campaignController.getById);
+campaignsRouter.post("/", requireAuth, requireRole("team_leader"), validate(createCampaignSchema), campaignController.create);
+campaignsRouter.patch("/:id", requireAuth, requireCampaignOwner, validate(updateCampaignSchema), campaignController.update);
+campaignsRouter.patch("/:id/complete", requireAuth, requireOwnerOrAdmin, validate(campaignIdParamSchema), campaignController.complete);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\categoryRoutes.ts
+========================================
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import { requireRole } from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { createCategorySchema, deleteCategorySchema } from "../validation/categoryValidation.ts";
+import * as categoryController from "../controllers/categoryControllers.ts";
+
+export const categoriesRouter = Router();
+
+categoriesRouter.get("/", categoryController.list);
+categoriesRouter.post("/", requireAuth, requireRole("admin"), validate(createCategorySchema), categoryController.create);
+categoriesRouter.delete("/:id", requireAuth, requireRole("admin"), validate(deleteCategorySchema), categoryController.remove);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\contributionRoutes.ts
+========================================
+import { Router } from "express";
+import { optionalAuth, requireAuth } from "../middlewares/authMiddleware.ts";
+import { requireApprovedMemberOrOwner, requireCampaignOwner } from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { verifyMidtransSignature } from "../middlewares/verifyMidtransSignature.ts";
+import {
+  createContributionSchema,
+  listContributionsSchema,
+  verifyContributionSchema,
+} from "../validation/contributionValidation.ts";
+import * as contribController from "../controllers/contributionControllers.ts";
+
+export const campaignContributionsRouter = Router();
+export const paymentsRouter = Router();
+
+campaignContributionsRouter.get("/:id/contributions", optionalAuth, validate(listContributionsSchema), contribController.list);
+campaignContributionsRouter.post("/:id/contributions", requireAuth, requireApprovedMemberOrOwner, validate(createContributionSchema), contribController.create);
+campaignContributionsRouter.patch("/:id/contributions/:contribId/verify", requireAuth, requireCampaignOwner, validate(verifyContributionSchema), contribController.verify);
+
+paymentsRouter.post("/midtrans/notification", verifyMidtransSignature, contribController.midtransNotification);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\leaderQualificationRoutes.ts
+========================================
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import { requireRole } from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import {
+  createQualificationSchema,
+  listQualificationsSchema,
+  reviewQualificationSchema,
+} from "../validation/leaderQualificationValidation.ts";
+import * as qualController from "../controllers/leaderQualificationControllers.ts";
+
+export const leaderQualificationsRouter = Router();
+
+leaderQualificationsRouter.post("/", requireAuth, requireRole("user"), validate(createQualificationSchema), qualController.create);
+leaderQualificationsRouter.get("/me", requireAuth, qualController.me);
+leaderQualificationsRouter.get("/", requireAuth, requireRole("admin"), validate(listQualificationsSchema), qualController.list);
+leaderQualificationsRouter.patch("/:id/review", requireAuth, requireRole("admin"), validate(reviewQualificationSchema), qualController.review);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\memberRoutes.ts
+========================================
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import { requireCampaignOwner, requireOwnerOrAdmin } from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { listMembersSchema, requestJoinSchema, updateMemberStatusSchema } from "../validation/memberValidation.ts";
+import * as memberController from "../controllers/memberControllers.ts";
+
+export const campaignMembersRouter = Router();
+export const myMembershipsRouter = Router();
+
+campaignMembersRouter.post("/:id/members", requireAuth, validate(requestJoinSchema), memberController.requestJoin);
+campaignMembersRouter.get("/:id/members", requireAuth, requireOwnerOrAdmin, validate(listMembersSchema), memberController.list);
+campaignMembersRouter.patch("/:id/members/:memberId", requireAuth, requireCampaignOwner, validate(updateMemberStatusSchema), memberController.updateStatus);
+
+myMembershipsRouter.get("/", requireAuth, memberController.myMemberships);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\proofRoutes.ts
+========================================
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import {
+  requireApprovedMemberOrOwner,
+  requireCampaignOwner,
+  requireProofDeletePermission,
+} from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { uploadProofImage } from "../config/cloudinary.ts";
+import { createProofSchema, listProofsSchema, verifyProofSchema } from "../validation/proofValidation.ts";
+import * as proofController from "../controllers/proofControllers.ts";
+
+export const campaignProofsRouter = Router();
+
+campaignProofsRouter.get("/:id/proofs", validate(listProofsSchema), proofController.list);
+campaignProofsRouter.post(
+  "/:id/proofs",
+  requireAuth,
+  requireApprovedMemberOrOwner,
+  uploadProofImage.single("image"),
+  validate(createProofSchema),
+  proofController.create
+);
+campaignProofsRouter.patch("/:id/proofs/:proofId/verify", requireAuth, requireCampaignOwner, validate(verifyProofSchema), proofController.verify);
+campaignProofsRouter.delete("/:id/proofs/:proofId", requireAuth, requireProofDeletePermission, proofController.remove);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\routes\reviewRoutes.ts
+========================================
+import { Router } from "express";
+import { requireAuth } from "../middlewares/authMiddleware.ts";
+import { requireOwnerOrAdmin, requireRole } from "../middlewares/roleMiddleware.ts";
+import { validate } from "../middlewares/validate.ts";
+import { createReviewSchema, listReviewsSchema } from "../validation/reviewValidation.ts";
+import * as reviewController from "../controllers/reviewControllers.ts";
+
+export const reviewsRouter = Router();
+
+reviewsRouter.get("/:id/reviews", requireAuth, requireOwnerOrAdmin, validate(listReviewsSchema), reviewController.list);
+reviewsRouter.post("/:id/reviews", requireAuth, requireRole("admin"), validate(createReviewSchema), reviewController.create);
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\types\authTypes.ts
+========================================
+import type { UserRole } from "../middlewares/authMiddleware.ts";
+
+export interface UserProfile {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  birth_date: string;
+  age: number;
+  age_tier: "<17" | "17+";
+  role: UserRole;
+  created_at: string;
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\types\leaderQualificationTypes.ts
+========================================
+export type QualificationStatus = "pending" | "interview" | "approved" | "rejected";
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\utils\age.ts
+========================================
+export function calculateAge(birthDateInput: string | Date, now = new Date()): number {
+  const birth = new Date(birthDateInput);
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const monthDiff = now.getUTCMonth() - birth.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < birth.getUTCDate())) {
+    age--;
+  }
+  return age;
+}
+
+export function evaluateCampaignLimits(age: number, targetAmount: number): {
+  needsMentoring: boolean;
+  initialStatus: "pending_approval";
+} {
+  const exceedsUnder17 = age < 17 && targetAmount > 2_000_000;
+  const exceedsAdult = age >= 17 && targetAmount > 50_000_000;
+  const needsMentoring = exceedsUnder17 || exceedsAdult;
+
+  return {
+    needsMentoring,
+    initialStatus: "pending_approval",
+  };
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\utils\fail.ts
+========================================
+export class AppError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
+  public readonly details?: unknown;
+
+  constructor(statusCode: number, message: string, code = "APP_ERROR", details?: unknown) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+    this.details = details;
+    Object.setPrototypeOf(this, AppError.prototype);
+  }
+}
+
+export const fail = {
+  badRequest: (message: string, details?: unknown) => new AppError(400, message, "BAD_REQUEST", details),
+  unauthorized: (message = "Autentikasi diperlukan") => new AppError(401, message, "UNAUTHORIZED"),
+  forbidden: (message = "Akses ditolak") => new AppError(403, message, "FORBIDDEN"),
+  notFound: (message = "Data tidak ditemukan") => new AppError(404, message, "NOT_FOUND"),
+  conflict: (message: string) => new AppError(409, message, "CONFLICT"),
+};
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\utils\midtransStatus.ts
+========================================
+export function mapMidtransToContributionStatus(
+  transactionStatus: string,
+  fraudStatus?: string
+): { contributionStatus: "pledged" | "verified"; isFinalSuccess: boolean } {
+  if (transactionStatus === "settlement") {
+    return { contributionStatus: "verified", isFinalSuccess: true };
+  }
+  if (transactionStatus === "capture") {
+    const ok = !fraudStatus || fraudStatus === "accept";
+    return { contributionStatus: ok ? "verified" : "pledged", isFinalSuccess: ok };
+  }
+  return { contributionStatus: "pledged", isFinalSuccess: false };
+}
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\authValidation.ts
+========================================
+import { z } from "zod";
+
+export const registerSchema = z.object({
+  body: z.object({
+    full_name: z.string().trim().min(2).max(120),
+    email: z.string().trim().email().max(120),
+    phone: z.string().trim().max(20).optional().nullable(),
+    password: z.string().min(8).max(100),
+    birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format birth_date harus YYYY-MM-DD"),
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional(),
+});
+
+export const loginSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email(),
+    password: z.string().min(1),
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional(),
+});
+
+export const updateMeSchema = z.object({
+  body: z
+    .object({
+      full_name: z.string().trim().min(2).max(120).optional(),
+      phone: z.string().trim().max(20).nullable().optional(),
+      birth_date: z.never().optional(),
+      role: z.never().optional(),
+    })
+    .strict()
+    .refine((data) => data.full_name !== undefined || data.phone !== undefined, {
+      message: "Minimal kirim full_name atau phone untuk diperbarui",
+    }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\campaignValidation.ts
+========================================
+import { z } from "zod";
+
+export const listCampaignsSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({}).optional(),
+  query: z.object({
+    category_id: z.coerce.number().int().positive().optional(),
+    status: z.enum(["pending_approval", "needs_revision", "active", "completed", "rejected"]).optional(),
+    search: z.string().trim().max(150).optional(),
+  }),
+});
+
+export const campaignIdParamSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const createCampaignSchema = z.object({
+  body: z.object({
+    category_id: z.coerce.number().int().positive(),
+    title: z.string().trim().min(5).max(150),
+    beneficiary_name: z.string().trim().min(2).max(120),
+    location: z.string().trim().min(2).max(200),
+    description: z.string().trim().min(10).max(5000),
+    target_amount: z.coerce.number().int().nonnegative(),
+    leader_contact: z.string().trim().min(6).max(30),
+    group_link: z.string().trim().url().max(255).nullable().optional(),
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional(),
+});
+
+export const updateCampaignSchema = z.object({
+  body: z.object({
+    description: z.string().trim().min(10).max(5000).optional(),
+    leader_contact: z.string().trim().min(6).max(30).optional(),
+    group_link: z.string().trim().url().max(255).nullable().optional(),
+  }),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\categoryValidation.ts
+========================================
+import { z } from "zod";
+
+export const createCategorySchema = z.object({
+  body: z.object({
+    name: z.string().trim().min(2).max(60),
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional(),
+});
+
+export const deleteCategorySchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\contributionValidation.ts
+========================================
+import { z } from "zod";
+
+export const listContributionsSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const createContributionSchema = z.object({
+  body: z.object({
+    type: z.enum(["money", "goods", "skill", "labor"]),
+    amount: z.coerce.number().int().positive(),
+    description: z.string().trim().max(1000).nullable().optional(),
+  }),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const verifyContributionSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+    contribId: z.coerce.number().int().positive(),
+  }),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\leaderQualificationValidation.ts
+========================================
+import { z } from "zod";
+
+export const createQualificationSchema = z.object({
+  body: z.object({
+    responsibility_answers: z.string().trim().min(10).max(4000),
+    motivation_reason: z.string().trim().min(10).max(4000),
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional(),
+});
+
+export const listQualificationsSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({}).optional(),
+  query: z.object({
+    status: z.enum(["pending", "interview", "approved", "rejected"]).optional(),
+  }),
+});
+
+export const reviewQualificationSchema = z.object({
+  body: z.object({
+    status: z.enum(["pending", "interview", "approved", "rejected"]),
+    verification_note: z.string().trim().max(2000).nullable().optional(),
+    interview_date: z.string().datetime().nullable().optional(),
+  }),
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+  }),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\memberValidation.ts
+========================================
+import { z } from "zod";
+
+export const requestJoinSchema = z.object({
+  body: z.object({
+    donation_plan: z.string().trim().min(5).max(1000),
+  }),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const listMembersSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const updateMemberStatusSchema = z.object({
+  body: z.object({
+    status: z.enum(["approved", "rejected"]),
+  }),
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+    memberId: z.coerce.number().int().positive(),
+  }),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\proofValidation.ts
+========================================
+import { z } from "zod";
+
+export const listProofsSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const createProofSchema = z.object({
+  body: z.object({
+    caption: z.string().trim().max(1000).nullable().optional(),
+  }),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const verifyProofSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+    proofId: z.coerce.number().int().positive(),
+  }),
+  query: z.object({}).optional(),
+});
+========================================
+FILE: C:\Users\micko\lomba\IDNFEST_WEBDEV_JFather\AksiMudah\src\validation\reviewValidation.ts
+========================================
+import { z } from "zod";
+
+export const listReviewsSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});
+
+export const createReviewSchema = z.object({
+  body: z.object({
+    status: z.enum(["pending", "needs_revision", "approved", "rejected"]),
+    note: z.string().trim().max(2000).nullable().optional(),
+  }),
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({}).optional(),
+});

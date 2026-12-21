@@ -2,7 +2,6 @@ import { Router } from "express";
 import { optionalAuth, requireAuth } from "../middlewares/authMiddleware.ts";
 import { requireApprovedMemberOrOwner, requireCampaignOwner } from "../middlewares/roleMiddleware.ts";
 import { validate } from "../middlewares/validate.ts";
-import { verifyMidtransSignature } from "../middlewares/verifyMidtransSignature.ts";
 import {
   createContributionSchema,
   listContributionsSchema,
@@ -17,4 +16,5 @@ campaignContributionsRouter.get("/:id/contributions", optionalAuth, validate(lis
 campaignContributionsRouter.post("/:id/contributions", requireAuth, requireApprovedMemberOrOwner, validate(createContributionSchema), contribController.create);
 campaignContributionsRouter.patch("/:id/contributions/:contribId/verify", requireAuth, requireCampaignOwner, validate(verifyContributionSchema), contribController.verify);
 
-paymentsRouter.post("/midtrans/notification", verifyMidtransSignature, contribController.midtransNotification);
+paymentsRouter.post("/midtrans/notification", contribController.midtransNotification);
+paymentsRouter.post("/midtrans/contributions/:contribId/sync", requireAuth, contribController.syncPaymentStatus);
