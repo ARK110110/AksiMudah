@@ -1,0 +1,592 @@
+"use client";
+
+import Image from "next/image";
+import { useState } from "react";
+import {
+  IconArrowRight,
+  IconCheck,
+  IconClose,
+  IconHeart,
+  IconMapPin,
+  IconWallet,
+} from "../../src/components/Icons";
+import { CONTRIBUTION_TYPES, CONTRIBUTION_TYPE_LABELS } from "../../src/services/contracts";
+import { calcProgressPercent, formatRupiah } from "../../src/utils/format";
+import { validateProofFile } from "../../src/utils/guards";
+
+const PRESET_AMOUNTS = [25000, 50000, 100000, 250000];
+
+export default function FastDonateWizard({
+  open,
+  campaigns = [],
+  initialCampaign = null,
+  viewer,
+  onClose,
+  onSubmitContribution,
+}) {
+  const activeCampaigns = campaigns.filter((c) => c.status === "active");
+  const startingId = initialCampaign?.id ?? activeCampaigns[0]?.id ?? null;
+
+  const [step, setStep] = useState(initialCampaign ? 2 : 1);
+  const [selectedId, setSelectedId] = useState(startingId);
+  const [mode, setMode] = useState("money");
+  const [amount, setAmount] = useState("50000");
+  const [nonCashType, setNonCashType] = useState(CONTRIBUTION_TYPES.GOODS);
+  const [notes, setNotes] = useState("");
+  const [donorName, setDonorName] = useState(
+    viewer?.role !== "guest" ? viewer?.full_name || "" : ""
+  );
+  const [proofFile, setProofFile] = useState(null);
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState(null);
+
+  if (!open) return null;
+
+  const campaign =
+    activeCampaigns.find((c) => c.id === selectedId) ||
+    initialCampaign ||
+    activeCampaigns[0] ||
+    null;
+
+  function resetAndClose() {
+    setError("");
+    setReceipt(null);
+    onClose();
+  }
+
+  function handleNextFromStep1() {
+    if (!campaign) {
+      setError("Pilih salah satu kampanye aktif terlebih dahulu.");
+      return;
+    }
+    setError("");
+    setStep(2);
+  }
+
+  function handleNextFromStep2() {
+    setError("");
+    if (mode === "money") {
+      const numeric = Number(amount);
+      if (!numeric || numeric < 1000) {
+        setError("Nominal donasi minimal Rp 1.000.");
+        return;
+      }
+      setStep(3);
+      return;
+    }
+    if (!notes.trim()) {
+      setError("Tuliskan deskripsi barang, keahlian, atau tenaga yang ingin diberikan.");
+      return;
+    }
+    if (proofFile) {
+      const fileErr = validateProofFile(proofFile);
+      if (fileErr) {
+        setError(fileErr);
+        return;
+      }
+    }
+    setStep(3);
+  }
+
+  function handleConfirm() {
+    if (!campaign) return;
+    setError("");
+
+    const numeric = Number(amount);
+    const refId = `AKM-${campaign.id}-${String(Date.now()).slice(-4)}`;
+
+    if (mode === "money") {
+      onSubmitContribution({
+        mode: "money",
+        campaignId: campaign.id,
+        amount: numeric,
+        donorName: donorName.trim() || viewer?.full_name || "Donatur",
+        notes: notes.trim() || "Donasi melalui Donasi Cepat",
+        payment_status: "pending",
+      });
+      setReceipt({
+        refId,
+        campaignTitle: campaign.title,
+        label: formatRupiah(numeric),
+        statusText: "Menunggu pembayaran",
+      });
+    } else {
+      onSubmitContribution({
+        mode: "non_cash",
+        campaignId: campaign.id,
+        type: nonCashType,
+        donorName: donorName.trim() || viewer?.full_name || "Relawan",
+        notes: notes.trim(),
+        status: "pledged",
+        proofFileName: proofFile?.name || null,
+      });
+      setReceipt({
+        refId,
+        campaignTitle: campaign.title,
+        label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} — ${notes.trim()}`,
+        statusText: "Tercatat sebagai rencana kontribusi",
+      });
+    }
+    setStep(4);
+  }
+
+  const stepsMeta = [
+    { num: 1, label: "Pilih Kampanye" },
+    { num: 2, label: "Jenis & Nominal" },
+    { num: 3, label: "Konfirmasi" },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Proses donasi cepat"
+    >
+      <button
+        type="button"
+        aria-label="Tutup donasi cepat"
+        onClick={resetAndClose}
+        className="fixed inset-0 bg-carbon/60 backdrop-blur-[2px]"
+      />
+
+      <div className="relative z-10 max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-olive/25 bg-surface p-6 shadow-2xl sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold text-evergreen">
+              {step === 4 ? "Terima kasih atas kebaikanmu!" : "Donasi Cepat"}
+            </h2>
+            {step < 4 && (
+              <p className="mt-1 text-base text-olive">
+                Langkah {step} dari 3 — selesai dalam hitungan detik.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={resetAndClose}
+            aria-label="Tutup"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-olive/25 text-carbon hover:bg-canvas"
+          >
+            <IconClose className="h-5 w-5" />
+          </button>
+        </div>
+
+        {step < 4 && (
+          <div className="mt-6 grid grid-cols-3 gap-2">
+            {stepsMeta.map((s) => {
+              const active = step === s.num;
+              const done = step > s.num;
+              return (
+                <button
+                  key={s.num}
+                  type="button"
+                  disabled={!done && !active}
+                  onClick={() => done && setStep(s.num)}
+                  className={`flex items-center gap-2 rounded-2xl border p-3 text-left transition ${
+                    active
+                      ? "border-evergreen bg-evergreen text-surface"
+                      : done
+                        ? "border-evergreen/30 bg-evergreen-soft text-evergreen"
+                        : "border-olive/20 bg-canvas text-olive"
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      active
+                        ? "bg-gold text-carbon"
+                        : done
+                          ? "bg-evergreen text-surface"
+                          : "bg-surface text-olive"
+                    }`}
+                  >
+                    {done ? <IconCheck className="h-3.5 w-3.5" /> : s.num}
+                  </span>
+                  <span className="truncate text-xs font-bold sm:text-sm">
+                    {s.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="mt-6 space-y-4">
+            <div className="space-y-2">
+              {activeCampaigns.map((c) => {
+                const picked = campaign?.id === c.id;
+                const pct = calcProgressPercent(
+                  c.live_collected_amount ?? c.collected_amount,
+                  c.target_amount
+                );
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedId(c.id)}
+                    className={`flex w-full items-center gap-4 rounded-2xl border p-3 text-left transition ${
+                      picked
+                        ? "border-evergreen bg-cream/70 shadow-sm"
+                        : "border-olive/20 bg-canvas hover:border-evergreen/40"
+                    }`}
+                  >
+                    <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-cream">
+                      <Image
+                        src={c.cover_image || "/images/hero-donation.jpg"}
+                        alt={c.title}
+                        fill
+                        sizes="80px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-base font-bold text-evergreen">
+                        {c.title}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-olive">
+                        <IconMapPin className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">
+                          {c.location} · {pct}% terkumpul
+                        </span>
+                      </p>
+                    </div>
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                        picked
+                          ? "border-evergreen bg-evergreen text-gold"
+                          : "border-olive/40 bg-surface"
+                      }`}
+                    >
+                      {picked && <IconCheck className="h-3.5 w-3.5" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {error && (
+              <p className="rounded-xl bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">
+                {error}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-olive/15 pt-6">
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="h-12 rounded-full border border-olive/35 px-6 text-base font-semibold text-carbon hover:bg-canvas"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleNextFromStep1}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover"
+              >
+                <span>Lanjut</span>
+                <IconArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && campaign && (
+          <div className="mt-6 space-y-6">
+            <div className="flex items-center gap-4 rounded-2xl bg-canvas p-4">
+              <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded-xl bg-cream">
+                <Image
+                  src={campaign.cover_image || "/images/hero-donation.jpg"}
+                  alt={campaign.title}
+                  fill
+                  sizes="64px"
+                  className="object-cover"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-olive">Kampanye dipilih</p>
+                <p className="truncate text-base font-bold text-evergreen">
+                  {campaign.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="shrink-0 text-sm font-bold text-evergreen underline decoration-gold decoration-2"
+              >
+                Ubah
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 rounded-2xl bg-canvas p-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("money");
+                  setError("");
+                }}
+                className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${
+                  mode === "money"
+                    ? "bg-evergreen text-surface shadow-sm"
+                    : "text-carbon hover:bg-cream"
+                }`}
+              >
+                <IconWallet className="h-4 w-4" />
+                <span>Uang</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("non_cash");
+                  setError("");
+                }}
+                className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${
+                  mode === "non_cash"
+                    ? "bg-evergreen text-surface shadow-sm"
+                    : "text-carbon hover:bg-cream"
+                }`}
+              >
+                <IconHeart className="h-4 w-4" />
+                <span>Barang / Tenaga</span>
+              </button>
+            </div>
+
+            {mode === "money" ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {PRESET_AMOUNTS.map((preset) => {
+                    const active = Number(amount) === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAmount(String(preset))}
+                        className={`h-12 rounded-xl border text-sm font-bold tabular-num transition ${
+                          active
+                            ? "border-evergreen bg-evergreen text-surface"
+                            : "border-olive/30 bg-canvas text-carbon hover:bg-cream"
+                        }`}
+                      >
+                        {formatRupiah(preset)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="fast-donate-amount"
+                    className="block text-sm font-bold text-evergreen"
+                  >
+                    Nominal Lain (Rp)
+                  </label>
+                  <input
+                    id="fast-donate-amount"
+                    type="number"
+                    min="1000"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base font-bold text-carbon tabular-num focus:border-evergreen focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="fast-donate-note"
+                    className="block text-sm font-bold text-evergreen"
+                  >
+                    Pesan Dukungan (Opsional)
+                  </label>
+                  <input
+                    id="fast-donate-note"
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Semoga bermanfaat!"
+                    className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="fast-noncash-type"
+                    className="block text-sm font-bold text-evergreen"
+                  >
+                    Jenis Bantuan
+                  </label>
+                  <select
+                    id="fast-noncash-type"
+                    value={nonCashType}
+                    onChange={(e) => setNonCashType(e.target.value)}
+                    className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                  >
+                    <option value={CONTRIBUTION_TYPES.GOODS}>Barang</option>
+                    <option value={CONTRIBUTION_TYPES.SKILL}>Keahlian</option>
+                    <option value={CONTRIBUTION_TYPES.LABOR}>Tenaga</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="fast-noncash-notes"
+                    className="block text-sm font-bold text-evergreen"
+                  >
+                    Rincian Bantuan
+                  </label>
+                  <textarea
+                    id="fast-noncash-notes"
+                    rows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Contoh: 10 paket buku tulis dan alat tulis."
+                    className="mt-2 w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="fast-noncash-file"
+                    className="block text-sm font-bold text-evergreen"
+                  >
+                    Foto Lampiran (Opsional, maks. 5 MB)
+                  </label>
+                  <input
+                    id="fast-noncash-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                    className="mt-2 block w-full rounded-2xl border border-dashed border-olive/45 bg-canvas p-4 text-sm text-carbon"
+                  />
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <p className="rounded-xl bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">
+                {error}
+              </p>
+            )}
+
+            <div className="flex justify-between gap-2 border-t border-olive/15 pt-6">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="h-12 rounded-full border border-olive/35 px-6 text-base font-semibold text-carbon hover:bg-canvas"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                onClick={handleNextFromStep2}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover"
+              >
+                <span>Lanjut</span>
+                <IconArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && campaign && (
+          <div className="mt-6 space-y-6">
+            <div className="space-y-4 rounded-2xl border border-olive/25 bg-cream/60 p-6">
+              <div className="flex justify-between gap-4 border-b border-olive/20 pb-3">
+                <span className="text-sm text-olive">Kampanye</span>
+                <span className="text-right text-base font-bold text-evergreen">
+                  {campaign.title}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4 border-b border-olive/20 pb-3">
+                <span className="text-sm text-olive">Jenis</span>
+                <span className="text-base font-bold text-carbon">
+                  {mode === "money"
+                    ? "Donasi Uang"
+                    : CONTRIBUTION_TYPE_LABELS[nonCashType]}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-sm text-olive">
+                  {mode === "money" ? "Nominal" : "Rincian"}
+                </span>
+                <span className="text-right text-xl font-extrabold text-evergreen tabular-num">
+                  {mode === "money" ? formatRupiah(amount) : notes}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="fast-donor-name"
+                className="block text-sm font-bold text-evergreen"
+              >
+                Nama Donatur (Opsional)
+              </label>
+              <input
+                id="fast-donor-name"
+                type="text"
+                value={donorName}
+                onChange={(e) => setDonorName(e.target.value)}
+                placeholder="Tulis nama Anda atau biarkan kosong untuk anonim"
+                className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-between gap-2 border-t border-olive/15 pt-6">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="h-12 rounded-full border border-olive/35 px-6 text-base font-semibold text-carbon hover:bg-canvas"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover"
+              >
+                <IconHeart className="h-4 w-4" />
+                <span>
+                  {mode === "money" ? "Bayar Sekarang" : "Kirim Bantuan"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && receipt && (
+          <div className="mt-6 space-y-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-evergreen text-gold">
+              <IconCheck className="h-8 w-8" />
+            </div>
+            <div className="space-y-2 rounded-2xl bg-canvas p-6 text-left">
+              <p className="text-sm text-olive">Nomor Referensi</p>
+              <p className="text-lg font-extrabold text-evergreen tabular-num">
+                {receipt.refId}
+              </p>
+              <p className="pt-2 text-sm text-olive">Kampanye</p>
+              <p className="text-base font-bold text-carbon">
+                {receipt.campaignTitle}
+              </p>
+              <p className="pt-2 text-sm text-olive">Kontribusi</p>
+              <p className="text-base font-bold text-evergreen">
+                {receipt.label}
+              </p>
+              <p className="pt-2 text-sm font-semibold text-olive">
+                Status: {receipt.statusText}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={resetAndClose}
+              className="h-12 w-full rounded-full bg-evergreen px-8 text-base font-bold text-surface hover:bg-evergreen-deep sm:w-auto"
+            >
+              Kembali ke Beranda
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

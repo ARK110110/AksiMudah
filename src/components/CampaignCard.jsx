@@ -1,81 +1,133 @@
-import Link from "next/link";
-import { Icon } from "./Icon";
-import { calcVerifiedPercent, formatRupiah, getProgressWidthClass } from "@/lib/formatters";
+"use client";
 
-export function CampaignCard({ campaign, ctaLabel = "Lihat Detail" }) {
-  const percent = calcVerifiedPercent(campaign.collected_amount, campaign.target_amount);
-  const widthClass = getProgressWidthClass(percent);
+import Image from "next/image";
+import { IconMapPin, IconUsers } from "../../src/components/Icons";
+import { CAMPAIGN_STATUS_LABELS } from "../../src/services/contracts";
+import { calcProgressPercent, formatRupiah } from "../../src/utils/format";
+
+export default function CampaignCard({
+  campaign,
+  featured = false,
+  onDonate,
+  onSelect,
+}) {
+  const target = Number(campaign.target_amount || 0);
+  const collected = Number(
+    campaign.live_collected_amount ?? campaign.collected_amount ?? 0
+  );
+  const pct = calcProgressPercent(collected, target);
 
   return (
-    <article className="rounded-xl bg-surface-card border border-outline p-6 flex flex-col justify-between gap-5 h-full">
-      <div className="flex flex-col gap-4">
-        <img
-          src={campaign.image_url}
+    <article
+      className={`group flex h-full flex-col overflow-hidden rounded-3xl border border-olive/20 bg-surface shadow-sm transition duration-300 hover:-translate-y-1 hover:border-evergreen/40 hover:shadow-lg 
+        
+        `}
+    >
+      <div
+        className={`relative overflow-hidden bg-cream 
+          aspect-[16/10] w-full"
+        }`}
+      >
+        <Image
+          src={campaign.cover_image || "/images/hero-donation.jpg"}
           alt={campaign.title}
-          className="w-full h-44 object-cover rounded-lg"
+          fill
+          sizes={"(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          }
+          className="object-cover transition duration-500 group-hover:scale-105"
         />
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="px-2.5 py-1 rounded-full bg-surface-elevated border border-outline font-label text-xs font-semibold text-on-surface-secondary">
-            {campaign.category_name}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-carbon/45 via-transparent to-transparent"
+        />
+
+        <div className="absolute left-4 top-4 flex items-center gap-2">
+          <span className="rounded-full bg-surface/95 px-3 py-1 text-xs font-bold text-olive backdrop-blur-sm">
+            {campaign.category_name || "Komunitas"}
           </span>
-          {Boolean(campaign.needs_mentoring) && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warning text-on-warning font-label text-xs font-semibold">
-              <Icon name="info" className="text-xs" />
-              Butuh Pendampingan
+          {campaign.status !== "active" && (
+            <span className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-evergreen shadow-sm">
+              {CAMPAIGN_STATUS_LABELS[campaign.status] || campaign.status}
             </span>
           )}
         </div>
-        <div className="flex flex-col gap-1">
-          <h2 className="font-headline text-lg font-semibold text-on-surface-card">
-            {campaign.title}
-          </h2>
-          <p className="font-body text-sm text-on-surface-secondary">
-            Penerima: {campaign.beneficiary_name}
-          </p>
-          <p className="font-body text-sm text-on-surface-secondary flex items-center gap-1">
-            <Icon name="location_on" className="text-sm" />
-            {campaign.location}
-          </p>
-        </div>
+
+        <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-carbon/65 px-3 py-1 text-xs font-medium text-surface backdrop-blur-sm">
+          <IconMapPin className="h-3.5 w-3.5 text-gold" />
+          <span className="truncate">{campaign.location}</span>
+        </span>
       </div>
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-label text-xs font-semibold text-on-surface-secondary">
-              Dana Terverifikasi
+      <div className="flex flex-1 flex-col justify-between p-6">
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cream text-xs font-extrabold text-evergreen">
+              {campaign.leader_initials || "AK"}
             </span>
-            <span className="font-mono text-xs font-medium text-on-surface-card tabular-nums">
-              {percent}%
-            </span>
+            <p className="truncate text-sm font-semibold text-carbon">
+              {campaign.leader_name} ·{" "}
+              <span className="font-normal text-olive">
+                {campaign.beneficiary_name}
+              </span>
+            </p>
           </div>
-          <div className="w-full h-2 rounded-full bg-surface-elevated border border-outline overflow-hidden">
-            <div className={`h-full bg-primary rounded-full ${widthClass}`} />
+
+          <div>
+            <h3
+              className={`font-bold leading-snug text-evergreen ${
+                featured ? "text-2xl" : "text-xl"
+              }`}
+            >
+              {campaign.title}
+            </h3>
+            <p className="mt-2 line-clamp-2 text-base leading-relaxed text-carbon/85">
+              {campaign.description}
+            </p>
           </div>
-          <p className="font-mono text-xs font-medium text-on-surface-card tabular-nums">
-            {formatRupiah(campaign.collected_amount)} / {formatRupiah(campaign.target_amount)}
-          </p>
+
+          <div className="space-y-2 rounded-2xl bg-canvas p-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-base font-extrabold text-evergreen tabular-num">
+                {formatRupiah(collected)}
+              </span>
+              <span className="text-xs font-bold text-evergreen tabular-num">
+                {pct}%
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-cream">
+              <div
+                className="h-full rounded-full bg-evergreen transition-all duration-500"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-xs text-olive">
+              <span className="tabular-num">Target {formatRupiah(target)}</span>
+              <span className="inline-flex items-center gap-1">
+                <IconUsers className="h-3.5 w-3.5" />
+                {campaign.members_count || 0} relawan
+              </span>
+            </div>
+          </div>
         </div>
-        <Link
-          href={`/campaigns/${campaign.id}`}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-sm font-semibold transition-colors"
-        >
-          <span>{ctaLabel}</span>
-        </Link>
+
+        <div className="mt-6 flex items-center gap-2">
+          <button
+            type="button"
+            disabled={campaign.status !== "active"}
+            onClick={() => onDonate(campaign)}
+            className="flex h-12 flex-1 items-center justify-center rounded-full bg-gold px-4 text-base font-bold text-carbon transition hover:bg-gold-hover disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Donasi
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelect(campaign)}
+            className="flex h-12 items-center justify-center rounded-full border-2 border-evergreen/25 bg-surface px-6 text-base font-bold text-evergreen transition hover:border-evergreen hover:bg-canvas"
+          >
+            Detail
+          </button>
+        </div>
       </div>
     </article>
-  );
-}
-
-export function CampaignCardSkeleton() {
-  return (
-    <div className="rounded-xl bg-surface-card border border-outline p-6 flex flex-col gap-4 animate-pulse">
-      <div className="w-full h-44 rounded-lg bg-outline" />
-      <div className="w-28 h-6 rounded-full bg-outline" />
-      <div className="w-3/4 h-6 rounded bg-outline" />
-      <div className="w-1/2 h-4 rounded bg-outline" />
-      <div className="w-full h-2 rounded-full bg-outline" />
-      <div className="w-full h-10 rounded bg-outline" />
-    </div>
   );
 }

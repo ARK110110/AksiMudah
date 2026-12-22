@@ -1,0 +1,171 @@
+"use client";
+
+import { useState } from "react";
+import { IconAward, IconShieldCheck } from "../../src/components/Icons";
+import { QUALIFICATION_STATUS_LABELS } from "../../src/services/contracts";
+import { formatDateTimeWIB } from "../../src/utils/format";
+import { hasActiveQualification } from "../../src/utils/guards";
+
+export default function QualificationView({
+  viewer,
+  qualifications,
+  onSubmitQualification,
+  onOpenAuth,
+}) {
+  const [responsibility, setResponsibility] = useState("");
+  const [motivation, setMotivation] = useState("");
+  const [error, setError] = useState("");
+
+  const isGuest = !viewer || viewer.role === "guest";
+  const myHistory = qualifications
+    .filter((q) => q.user_id === viewer?.userId)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const blocked = hasActiveQualification(qualifications, viewer?.userId);
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    setError("");
+    if (responsibility.trim().length < 15) {
+      setError("Jawaban tanggung jawab minimal 15 karakter.");
+      return;
+    }
+    if (motivation.trim().length < 15) {
+      setError("Alasan motivasi minimal 15 karakter.");
+      return;
+    }
+    onSubmitQualification({
+      responsibility_answers: responsibility.trim(),
+      motivation_reason: motivation.trim(),
+    });
+    setResponsibility("");
+    setMotivation("");
+  }
+
+  return (
+    <section className="grid gap-8 lg:grid-cols-12">
+      <div className="space-y-6 lg:col-span-7">
+        <div>
+          <h2 className="text-3xl font-extrabold text-evergreen">
+            Ajukan Diri Sebagai Leader
+          </h2>
+          <p className="mt-2 text-base text-carbon/85">
+            Admin meninjau komitmen tanggung jawab dan dapat menjadwalkan wawancara sebelum
+            mengaktifkan akun sebagai leader.
+          </p>
+        </div>
+
+        <div className="rounded-3xl border border-olive/25 bg-surface p-6 sm:p-8">
+          {isGuest ? (
+            <div className="space-y-4">
+              <p className="text-base text-carbon">
+                Masuk terlebih dahulu untuk mengajukan kualifikasi leader.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="h-12 rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover"
+              >
+                Masuk / Daftar Akun
+              </button>
+            </div>
+          ) : blocked ? (
+            <div className="flex items-start gap-4 rounded-2xl border border-evergreen/25 bg-cream p-6">
+              <IconShieldCheck className="mt-1 h-6 w-6 shrink-0 text-evergreen" />
+              <div>
+                <p className="text-base font-bold text-evergreen">
+                  Pengajuan Sedang Diproses
+                </p>
+                <p className="mt-1 text-base text-carbon/85">
+                  Anda masih memiliki pengajuan yang menunggu review atau wawancara.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div>
+                <label className="block text-sm font-bold text-evergreen">
+                  Komitmen &amp; Tanggung Jawab
+                </label>
+                <textarea
+                  rows={3}
+                  value={responsibility}
+                  onChange={(e) => setResponsibility(e.target.value)}
+                  placeholder="Bagaimana Anda menjaga transparansi dana, kuitansi, dan bukti penyaluran?"
+                  className="mt-2 w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base focus:border-evergreen focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-evergreen">
+                  Motivasi Memimpin Kampanye
+                </label>
+                <textarea
+                  rows={3}
+                  value={motivation}
+                  onChange={(e) => setMotivation(e.target.value)}
+                  placeholder="Masalah sosial apa yang ingin Anda bantu dan siapa penerima manfaatnya?"
+                  className="mt-2 w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base focus:border-evergreen focus:outline-none"
+                />
+              </div>
+              {error && (
+                <p className="text-sm font-bold text-red-700">{error}</p>
+              )}
+              <button
+                type="submit"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover"
+              >
+                <IconAward className="h-5 w-5" />
+                Kirim Pengajuan
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-4 lg:col-span-5">
+        <h3 className="text-xl font-bold text-evergreen">
+          Riwayat Pengajuan
+        </h3>
+        {myHistory.length === 0 ? (
+          <div className="rounded-3xl border border-olive/25 bg-cream p-6 text-base text-carbon/80">
+            Belum ada riwayat pengajuan kualifikasi untuk akun ini.
+          </div>
+        ) : (
+          myHistory.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-olive">
+                  Pengajuan #{item.id}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    item.status === "approved"
+                      ? "bg-evergreen text-surface"
+                      : "bg-cream text-evergreen"
+                  }`}
+                >
+                  {QUALIFICATION_STATUS_LABELS[item.status] || item.status}
+                </span>
+              </div>
+              <p className="text-base font-semibold text-carbon">
+                {item.motivation_reason}
+              </p>
+              {item.interview_date && (
+                <p className="text-sm font-bold text-evergreen">
+                  Wawancara: {formatDateTimeWIB(item.interview_date)}
+                </p>
+              )}
+              {item.verification_note && (
+                <p className="rounded-xl bg-canvas p-4 text-sm text-carbon/85">
+                  Catatan Admin: {item.verification_note}
+                </p>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

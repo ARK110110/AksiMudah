@@ -1,106 +1,112 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Icon } from "./Icon";
-import { useAuth } from "@/context/AuthContext";
+import {
+  IconBrandMark,
+  IconHeart,
+  IconMenu,
+  IconUser,
+} from "@/components/Icons";
 
-export function Navbar({ variant = "public" }) {
-  const pathname = usePathname();
-  const { user, logout } = useAuth();
+const TOP_LINKS = [
+  { id: "catalog", label: "Kampanye" },
+  { id: "memberships", label: "Keanggotaan" },
+  { id: "qualification", label: "Jadi Leader" },
+  { id: "dashboard", label: "Dashboard", privilegedOnly: true },
+];
 
-  const isLeader = variant === "leader";
+export default function Navbar({
+  user,
+  activeTab,
+  onSelectTab,
+  onOpenDrawer,
+  onFastDonate,
+  onOpenAuth,
+  pendingBadgeCount = 0,
+}) {
+  const role = user?.role || "guest";
+  const isPrivileged = role === "team_leader" || role === "admin";
+  const visibleLinks = TOP_LINKS.filter((link) => !link.privilegedOnly || isPrivileged);
 
   return (
-    <header
-      className={`sticky top-0 z-30 border-b border-outline ${
-        isLeader ? "bg-surface-elevated" : "bg-surface"
-      }`}
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 border-b border-cream/15 bg-evergreen/95 text-surface backdrop-blur-md">
+      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded bg-primary text-on-primary flex items-center justify-center">
-              <Icon name="volunteer_activism" className="text-lg" />
-            </span>
-            <span className="font-headline text-lg font-semibold text-on-surface">
+          <button
+            type="button"
+            onClick={onOpenDrawer}
+            aria-label="Buka menu navigasi"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-cream/20 text-cream transition hover:bg-cream/10 lg:hidden"
+          >
+            <IconMenu className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("catalog")}
+            className="flex shrink-0 items-center gap-2.5 text-left"
+          >
+            <IconBrandMark className="h-8 w-8 shrink-0" />
+            <span className="font-display text-lg font-bold tracking-tight text-surface">
               AksiMudah
             </span>
-          </Link>
-          {isLeader && (
-            <span className="px-2.5 py-1 rounded-full bg-surface-card border border-outline font-label text-xs font-semibold text-on-surface-card">
-              Team Leader
-            </span>
-          )}
+          </button>
         </div>
 
-        {!isLeader && (
-          <nav className="hidden md:flex items-center gap-6" aria-label="Navigasi utama">
-            <Link
-              href="/campaigns"
-              className={`font-label text-sm font-semibold py-1 transition-colors ${
-                pathname?.startsWith("/campaigns")
-                  ? "text-primary border-b-2 border-primary"
-                  : "text-on-surface-secondary hover:text-primary"
-              }`}
-            >
-              Jelajahi Kampanye
-            </Link>
-            <Link
-              href="/#cara-kerja"
-              className="font-label text-sm font-semibold text-on-surface-secondary hover:text-primary transition-colors"
-            >
-              Cara Kerja
-            </Link>
-            <Link
-              href="/qualifications"
-              className={`font-label text-sm font-semibold py-1 transition-colors ${
-                pathname?.startsWith("/qualifications")
-                  ? "text-primary border-b-2 border-primary"
-                  : "text-on-surface-secondary hover:text-primary"
-              }`}
-            >
-              Kualifikasi Leader
-            </Link>
-          </nav>
-        )}
-
-        <div className="flex items-center gap-2.5">
-          {isLeader ? (
-            <Link
-              href="/campaigns/1"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-surface border border-outline hover:bg-surface-card text-on-surface font-label text-sm font-semibold"
-            >
-              <Icon name="visibility" className="text-sm" />
-              <span>Lihat Halaman Publik</span>
-            </Link>
-          ) : (
-            <>
-              <Link
-                href="/dashboard/leader"
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded bg-surface-elevated border border-outline hover:bg-surface-card text-on-surface font-label text-sm font-semibold"
+        <nav
+          aria-label="Navigasi utama"
+          className="hidden items-center gap-7 lg:flex flex flex-1"
+        >
+          {visibleLinks.map((link) => {
+            const isActive = activeTab === link.id;
+            const showBadge = link.id === "dashboard" && pendingBadgeCount > 0;
+            return (
+              <button
+                key={link.id}
+                type="button"
+                onClick={() => onSelectTab(link.id)}
+                className={`relative inline-flex items-center gap-1.5 whitespace-nowrap py-1 text-sm font-medium transition ${
+                  isActive
+                    ? "text-surface underline decoration-gold decoration-2 underline-offset-8"
+                    : "text-cream/80 hover:text-surface"
+                }`}
               >
-                <Icon name="space_dashboard" className="text-sm" />
-                <span>Dashboard Leader</span>
-              </Link>
-              {user ? (
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-sm font-semibold"
-                >
-                  <span>Keluar ({user.role})</span>
-                </button>
+                <span>{link.label}</span>
+                {showBadge && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-xs font-bold text-carbon tabular-num">
+                    {pendingBadgeCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="hidden h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-sm font-medium text-cream/90 transition hover:bg-cream/10 hover:text-surface sm:inline-flex"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cream/15 text-xs font-bold text-cream">
+              {role === "guest" ? (
+                <IconUser className="h-3.5 w-3.5" />
               ) : (
-                <Link
-                  href="/auth/login"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-sm font-semibold"
-                >
-                  <span>Masuk</span>
-                </Link>
+                user?.initials || "AK"
               )}
-            </>
-          )}
+            </span>
+            <span className="max-w-24 truncate">
+              {role === "guest" ? "Masuk" : user?.full_name?.split(" ")[0]}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onFastDonate}
+            className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-surface px-4 text-sm font-bold text-evergreen transition hover:bg-cream"
+          >
+            <IconHeart className="h-4 w-4 shrink-0 text-evergreen" />
+            <span>Donasi Cepat</span>
+          </button>
         </div>
       </div>
     </header>
