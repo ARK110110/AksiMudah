@@ -398,17 +398,3 @@ export async function syncPaymentStatus(
     next(err);
   }
 }
-
-// hapus ini nanti (percobaan untuk memperbaiki bug midtrans)
-
-export function debugMidtransKey(_req: Request, res: Response) {
-  const { serverKey, isProduction } = getMidtransConfig();
-  res.json({
-    length: serverKey.length,
-    first14: serverKey.slice(0, 14),
-    last4: serverKey.slice(-4),
-    isProduction,
-    vercelEnv: process.env.VERCEL_ENV,
-    vercelCommit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
-  });
-}
