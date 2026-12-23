@@ -7,7 +7,7 @@ export function getStoredToken() {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(TOKEN_STORAGE_KEY);
 }
-
+  
 export function setStoredToken(token) {
   if (typeof window === "undefined") return;
   if (token) {

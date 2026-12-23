@@ -34,11 +34,7 @@ export default function ProfileAuthView({
   }
 
   if (isGuest) {
-    return (
-      <section className="mx-auto max-w-6xl px-4 py-4 sm:px-6 lg:px-8">
-        <AuthSplitCard initialMode="register" onSuccess={onAuthSuccess} />
-      </section>
-    );
+    return <AuthSplitCard mode="register" onSuccess={onAuthSuccess} />;
   }
 
   return (

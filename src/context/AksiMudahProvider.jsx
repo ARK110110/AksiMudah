@@ -768,37 +768,48 @@ export default function AksiMudahProvider({ children }) {
     handleDeleteCategory,
   };
 
+  const isAuthPage =
+    pathname?.startsWith("/login") || pathname?.startsWith("/register");
+
   return (
     <AksiMudahContext.Provider value={value}>
       <div className="flex min-h-screen flex-col bg-canvas text-carbon">
-        <Navbar
-          user={viewer}
-          activeTab={activeTab}
-          onSelectTab={navigateTab}
-          onOpenDrawer={() => setDrawerOpen(true)}
-          onFastDonate={() => openFastDonate(null)}
-          onOpenAuth={() =>
-            router.push(viewer?.role === "guest" ? "/login" : "/profile")
-          }
-          pendingBadgeCount={pendingModerationCount}
-        />
+        {!isAuthPage && (
+          <Navbar
+            user={viewer}
+            activeTab={activeTab}
+            onSelectTab={navigateTab}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onFastDonate={() => openFastDonate(null)}
+            onOpenAuth={() =>
+              router.push(viewer?.role === "guest" ? "/register" : "/profile")
+            }
+            pendingBadgeCount={pendingModerationCount}
+          />
+        )}
 
-        <SidebarDrawer
-          open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-          user={viewer}
-          activeTab={activeTab}
-          onSelectTab={navigateTab}
-          onFastDonate={() => openFastDonate(null)}
-          badges={{
-            dashboard: pendingModerationCount,
-            memberships: memberships.filter(
-              (m) => m.user_id === viewer?.userId && m.status === "approved"
-            ).length,
-          }}
-        />
+        {!isAuthPage && (
+          <SidebarDrawer
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            user={viewer}
+            activeTab={activeTab}
+            onSelectTab={navigateTab}
+            onFastDonate={() => openFastDonate(null)}
+            badges={{
+              dashboard: pendingModerationCount,
+              memberships: memberships.filter(
+                (m) => m.user_id === viewer?.userId && m.status === "approved"
+              ).length,
+            }}
+          />
+        )}
 
-        <main className="w-full flex-1 space-y-10 pb-12">
+        <main
+          className={`w-full flex-1 ${
+            isAuthPage ? "" : "space-y-10 pb-12 mb-[60vh]"
+          }`}
+        >
           {notice && (
             <div
               role="status"
@@ -822,10 +833,12 @@ export default function AksiMudahProvider({ children }) {
           {children}
         </main>
 
-        <Footer
-          onSelectTab={navigateTab}
-          onFastDonate={() => openFastDonate(null)}
-        />
+        {!isAuthPage && (
+          <Footer
+            onSelectTab={navigateTab}
+            onFastDonate={() => openFastDonate(null)}
+          />
+        )}
 
         <CampaignDetailDrawer
           campaign={selectedCampaign}

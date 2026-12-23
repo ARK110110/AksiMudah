@@ -11,7 +11,7 @@ export default function HeroSolarpunk({
 }) {
   return (
     <section className="relative overflow-hidden border rounded-2xl sm:rounded-none border-olive/20 bg-cream solarpunk-grid h-screen">
-      <div className="relative grid gap-8 p-6 sm:p-10 lg:grid-cols-12 lg:items-center lg:gap-12 lg:p-12">
+      <div className="relative grid gap-8 p-6 sm:p-10 lg:grid-cols-12 lg:items-center lg:gap-12 lg:p-12 mt-12">
         <div className="space-y-6 lg:col-span-7">
           <h1 className="max-w-2xl font-display text-4xl font-bold leading-[1.08] tracking-tight text-evergreen sm:text-5xl lg:text-6xl">
             Bantu sesama{" "}
@@ -45,7 +45,7 @@ export default function HeroSolarpunk({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 border-t border-olive/25 pt-6 sm:max-w-lg sm:gap-6">
+          <div className="grid grid-cols-3 gap-4 pt-6 sm:max-w-lg sm:gap-6">
             <div>
               <p className="text-xl font-extrabold text-evergreen tabular-num sm:text-2xl">
                 {formatRupiahCompact(totalVerifiedAmount)}
