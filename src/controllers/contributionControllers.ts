@@ -161,7 +161,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     };
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
-      "select id, title from campaigns where id = ? limit 1",
+      "select id, title, leader_id from campaigns where id = ? limit 1",
       [campaignId]
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
@@ -173,6 +173,20 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     if (users.length === 0) throw fail.notFound("User tidak ditemukan");
 
     if (input.type !== "money") {
+      const isPrivileged =
+        req.user.role === "admin" || Number(campaigns[0].leader_id) === userId;
+      if (!isPrivileged) {
+        const [members] = await pool.query<RowDataPacket[]>(
+          "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
+          [campaignId, userId]
+        );
+        if (members.length === 0 || members[0].status !== "approved") {
+          throw fail.forbidden(
+            "Untuk kontribusi barang, keahlian, atau tenaga, Anda harus bergabung dan disetujui di tim kampanye terlebih dahulu."
+          );
+        }
+      }
+
       const [result] = await pool.query<ResultSetHeader>(
         `insert into campaign_contributions
           (campaign_id, user_id, type, amount, description, status)

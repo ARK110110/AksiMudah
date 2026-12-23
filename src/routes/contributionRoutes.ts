@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { optionalAuth, requireAuth } from "../middlewares/authMiddleware.ts";
 import {
-  requireApprovedMemberOrOwner,
   requireCampaignOwner,
 } from "../middlewares/roleMiddleware.ts";
 import { validate } from "../middlewares/validate.ts";
@@ -24,7 +23,6 @@ campaignContributionsRouter.get(
 campaignContributionsRouter.post(
   "/:id/contributions",
   requireAuth,
-  requireApprovedMemberOrOwner,
   validate(createContributionSchema),
   contribController.create,
 );
