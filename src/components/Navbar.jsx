@@ -42,12 +42,12 @@ export default function Navbar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("catalog")}
+            onClick={() => onSelectTab("landing")}
             className="flex shrink-0 items-center gap-2.5 text-left"
           >
             <IconBrandMark className="h-8 w-8 shrink-0" />
             <span className="font-display text-lg font-bold tracking-tight text-surface">
-              AksiMudah
+              Aksi<span className="text-[#F4BB35]">Mudah</span>
             </span>
           </button>
         </div>

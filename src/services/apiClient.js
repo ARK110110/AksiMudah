@@ -1,9 +1,30 @@
-const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+const BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://aksimudah-backend.vercel.app";
 
-export async function apiRequest(path, { method = "GET", body, token, isFormData = false } = {}) {
+const TOKEN_STORAGE_KEY = "aksimudah_token";
+
+export function getStoredToken() {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token) {
+  if (typeof window === "undefined") return;
+  if (token) {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export async function apiRequest(
+  path,
+  { method = "GET", body, token, isFormData = false } = {}
+) {
+  const authToken = token ?? getStoredToken();
   const headers = {};
   if (!isFormData) headers["Content-Type"] = "application/json";
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
@@ -20,9 +41,13 @@ export async function apiRequest(path, { method = "GET", body, token, isFormData
   }
 
   if (!res.ok) {
-    const error = new Error(payload?.message || `Request gagal (${res.status})`);
+    const error = new Error(
+      payload?.message || `Request gagal (${res.status})`
+    );
     error.status = res.status;
-    error.fieldErrors = payload?.fieldErrors || null;
+    error.code = payload?.code || null;
+    error.details = payload?.details || null;
+    error.fieldErrors = payload?.details || payload?.fieldErrors || null;
     throw error;
   }
 

@@ -1,0 +1,155 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import CampaignCard from "../../components/CampaignCard";
+import ErrorBoundary from "../../components/ErrorBoundary";
+import { IconPlus, IconSearch } from "../../components/Icons";
+import { useAksiMudah } from "../../context/AksiMudahProvider";
+
+export default function CampaignsPage() {
+  const {
+    viewer,
+    categories,
+    campaigns,
+    loadingData,
+    openFastDonate,
+    openCampaignDetail,
+    handleCreateAction,
+  } = useAksiMudah();
+
+  const [categoryId, setCategoryId] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("active");
+  const [search, setSearch] = useState("");
+
+  const isLeaderOrAdmin =
+    viewer?.role === "team_leader" || viewer?.role === "admin";
+
+  const filteredCampaigns = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return campaigns.filter((c) => {
+      if (statusFilter !== "all" && c.status !== statusFilter) return false;
+      if (categoryId !== "all" && String(c.category_id) !== String(categoryId))
+        return false;
+      if (!q) return true;
+      return [c.title, c.location, c.beneficiary_name]
+        .filter(Boolean)
+        .some((v) => v.toLowerCase().includes(q));
+    });
+  }, [campaigns, categoryId, statusFilter, search]);
+
+  return (
+    <div className="mx-auto max-w-7xl px-6 pt-8">
+      <section className="flex flex-col space-y-8">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <div className="space-y-2">
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-evergreen sm:text-4xl">
+              Kampanye Aktif
+            </h1>
+            <p className="max-w-xl text-base text-carbon/85">
+              Pilih kampanye yang ingin kamu bantu atau mulai kampanyemu sendiri.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:w-64 sm:flex-none">
+              <IconSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-olive" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari judul atau lokasi..."
+                className="h-12 w-full rounded-full border border-olive/35 bg-surface pl-10 pr-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+              />
+            </div>
+            <select
+              aria-label="Filter status kampanye"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-12 rounded-full border border-olive/35 bg-surface px-4 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
+            >
+              <option value="active">Aktif</option>
+              <option value="all">Semua</option>
+              <option value="pending_approval">Menunggu</option>
+              <option value="needs_revision">Perlu Revisi</option>
+              <option value="completed">Selesai</option>
+            </select>
+            {isLeaderOrAdmin && (
+              <button
+                type="button"
+                onClick={handleCreateAction}
+                className="inline-flex h-12 items-center gap-2 rounded-full border-2 border-evergreen bg-surface px-4 text-sm font-bold text-evergreen hover:bg-evergreen hover:text-surface"
+              >
+                <IconPlus className="h-4 w-4" />
+                <span>Buat</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setCategoryId("all")}
+              className={`h-10 rounded-full px-4 text-sm font-bold transition ${
+                categoryId === "all"
+                  ? "bg-evergreen text-surface"
+                  : "border border-olive/30 bg-surface text-olive hover:bg-cream"
+              }`}
+            >
+              Semua
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryId(String(cat.id))}
+                className={`h-10 rounded-full px-4 text-sm font-bold transition ${
+                  String(categoryId) === String(cat.id)
+                    ? "bg-evergreen text-surface"
+                    : "border border-olive/30 bg-surface text-olive hover:bg-cream"
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm font-semibold text-olive">
+            {loadingData ? "Memuat..." : `${filteredCampaigns.length} kampanye`}
+          </p>
+        </div>
+
+        {loadingData && campaigns.length === 0 ? (
+          <div className="rounded-3xl border border-olive/25 bg-surface p-12 text-center">
+            <p className="text-lg font-bold text-evergreen">
+              Memuat daftar kampanye...
+            </p>
+          </div>
+        ) : filteredCampaigns.length === 0 ? (
+          <div className="rounded-3xl border border-olive/25 bg-surface p-12 text-center">
+            <p className="text-lg font-bold text-evergreen">
+              Tidak ada kampanye yang cocok
+            </p>
+            <p className="mt-2 text-base text-olive">
+              Coba kata kunci lain atau pilih filter &ldquo;Semua&rdquo;.
+            </p>
+          </div>
+        ) : (
+          <ErrorBoundary>
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {filteredCampaigns.map((campaign, idx) => (
+                <CampaignCard
+                  key={campaign.id}
+                  campaign={campaign}
+                  featured={idx === 0 && filteredCampaigns.length >= 2}
+                  onDonate={(c) => openFastDonate(c)}
+                  onSelect={(c) => openCampaignDetail(c)}
+                />
+              ))}
+            </div>
+          </ErrorBoundary>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -23,6 +23,8 @@ export default function CreateCampaignModal({
   const [leaderContact, setLeaderContact] = useState(viewer?.phone || "");
   const [groupLink, setGroupLink] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   if (!open) return null;
 
@@ -30,46 +32,58 @@ export default function CreateCampaignModal({
   const viewerAge = typeof viewer?.age === "number" ? viewer.age : 16;
   const needsMentoring = computeNeedsMentoring(viewerAge, numericTarget);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    setSubmitError("");
     const errs = {};
     if (title.trim().length < 5) errs.title = "Judul kampanye minimal 5 karakter.";
-    if (!location.trim()) errs.location = "Lokasi wajib diisi.";
-    if (!beneficiaryName.trim())
-      errs.beneficiaryName = "Nama penerima manfaat wajib diisi.";
+    if (location.trim().length < 2) errs.location = "Lokasi minimal 2 karakter.";
+    if (beneficiaryName.trim().length < 2)
+      errs.beneficiaryName = "Nama penerima manfaat minimal 2 karakter.";
     if (!numericTarget || numericTarget < 100000)
       errs.targetAmount = "Target minimal Rp 100.000.";
-    if (description.trim().length < 15)
-      errs.description = "Deskripsi minimal 15 karakter.";
+    if (description.trim().length < 10)
+      errs.description = "Deskripsi minimal 10 karakter.";
+    if (leaderContact.trim().length < 6)
+      errs.leaderContact = "Kontak leader minimal 6 karakter.";
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
       return;
     }
 
-    const chosenCategory = categories.find((c) => String(c.id) === String(categoryId));
-    onCreateCampaign({
-      title: title.trim(),
-      category_id: Number(categoryId),
-      category_name: chosenCategory?.name || "Komunitas",
-      location: location.trim(),
-      beneficiary_name: beneficiaryName.trim(),
-      target_amount: numericTarget,
-      description: description.trim(),
-      leader_contact: leaderContact.trim() || "Kontak belum diisi",
-      group_link: groupLink.trim() || "https://chat.whatsapp.com/draft-group",
-      needs_mentoring: needsMentoring,
-      status: "pending_approval",
-    });
-
-    setTitle("");
-    setLocation("");
-    setBeneficiaryName("");
-    setTargetAmount("2500000");
-    setDescription("");
-    setGroupLink("");
     setFieldErrors({});
-    onClose();
+    setSubmitting(true);
+    try {
+      const chosenCategory = categories.find(
+        (c) => String(c.id) === String(categoryId)
+      );
+      await onCreateCampaign({
+        title: title.trim(),
+        category_id: Number(categoryId),
+        category_name: chosenCategory?.name || "Komunitas",
+        location: location.trim(),
+        beneficiary_name: beneficiaryName.trim(),
+        target_amount: Math.round(numericTarget),
+        description: description.trim(),
+        leader_contact: leaderContact.trim(),
+        group_link: groupLink.trim() || null,
+        needs_mentoring: needsMentoring,
+        status: "pending_approval",
+      });
+
+      setTitle("");
+      setLocation("");
+      setBeneficiaryName("");
+      setTargetAmount("2500000");
+      setDescription("");
+      setGroupLink("");
+      onClose();
+    } catch (err) {
+      setSubmitError(err?.message || "Gagal mengajukan kampanye.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -226,6 +240,11 @@ export default function CreateCampaignModal({
                 placeholder="0812-xxxx-xxxx"
                 className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
               />
+              {fieldErrors.leaderContact && (
+                <p className="mt-1 text-xs font-semibold text-red-700">
+                  {fieldErrors.leaderContact}
+                </p>
+              )}
             </div>
 
             <div>
@@ -260,6 +279,12 @@ export default function CreateCampaignModal({
             </div>
           </div>
 
+          {submitError && (
+            <p className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+              {submitError}
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-olive/15 pt-6">
             <button
               type="button"
@@ -270,9 +295,10 @@ export default function CreateCampaignModal({
             </button>
             <button
               type="submit"
-              className="h-12 rounded-full bg-gold px-8 text-base font-bold text-carbon transition hover:bg-gold-hover"
+              disabled={submitting}
+              className="h-12 rounded-full bg-gold px-8 text-base font-bold text-carbon transition hover:bg-gold-hover disabled:opacity-60"
             >
-              Kirim untuk Review
+              {submitting ? "Mengirim..." : "Kirim untuk Review"}
             </button>
           </div>
         </form>

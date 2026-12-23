@@ -1,5 +1,6 @@
 import { Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import AksiMudahProvider from "../context/AksiMudahProvider";
 
 const sans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -18,14 +19,14 @@ const display = Space_Grotesk({
 export const metadata = {
   title: "AksiMudah — Donasi & Aksi Komunitas",
   description:
-    "Donasi uang, barang, atau tenaga untuk kampanye komunitas dengan bukti penyaluran yang jelas.",
+    "Donasi uang, barang, keahlian, atau tenaga untuk kampanye komunitas dengan bukti penyaluran yang jelas.",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="id" className={`${sans.variable} ${display.variable}`}>
       <body className="min-h-screen bg-canvas font-sans text-base text-carbon antialiased">
-        {children}
+        <AksiMudahProvider>{children}</AksiMudahProvider>
       </body>
     </html>
   );

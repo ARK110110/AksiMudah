@@ -65,12 +65,12 @@ export default function DashboardWorkspace({
     qualFilter === "all" ? true : q.status === qualFilter
   );
 
-  function handleCategorySubmit(e) {
+  async function handleCategorySubmit(e) {
     e.preventDefault();
     setCatError("");
     const trimmed = newCategoryName.trim();
-    if (!trimmed) {
-      setCatError("Nama kategori wajib diisi.");
+    if (trimmed.length < 2) {
+      setCatError("Nama kategori minimal 2 karakter.");
       return;
     }
     const exists = categories.some(
@@ -80,11 +80,15 @@ export default function DashboardWorkspace({
       setCatError("Nama kategori sudah terdaftar.");
       return;
     }
-    onAddCategory(trimmed);
-    setNewCategoryName("");
+    try {
+      await onAddCategory(trimmed);
+      setNewCategoryName("");
+    } catch (err) {
+      setCatError(err?.message || "Gagal menambahkan kategori.");
+    }
   }
 
-  function handleCategoryRemove(cat) {
+  async function handleCategoryRemove(cat) {
     setCatError("");
     const used = campaigns.some((c) => c.category_id === cat.id);
     if (used) {
@@ -93,7 +97,11 @@ export default function DashboardWorkspace({
       );
       return;
     }
-    onDeleteCategory(cat.id);
+    try {
+      await onDeleteCategory(cat.id);
+    } catch (err) {
+      setCatError(err?.message || "Gagal menghapus kategori.");
+    }
   }
 
   const pipelineStats = [

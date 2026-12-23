@@ -15,6 +15,7 @@ export default function QualificationView({
   const [responsibility, setResponsibility] = useState("");
   const [motivation, setMotivation] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const isGuest = !viewer || viewer.role === "guest";
   const myHistory = qualifications
@@ -22,23 +23,30 @@ export default function QualificationView({
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const blocked = hasActiveQualification(qualifications, viewer?.userId);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setError("");
-    if (responsibility.trim().length < 15) {
-      setError("Jawaban tanggung jawab minimal 15 karakter.");
+    if (responsibility.trim().length < 10) {
+      setError("Jawaban tanggung jawab minimal 10 karakter.");
       return;
     }
-    if (motivation.trim().length < 15) {
-      setError("Alasan motivasi minimal 15 karakter.");
+    if (motivation.trim().length < 10) {
+      setError("Alasan motivasi minimal 10 karakter.");
       return;
     }
-    onSubmitQualification({
-      responsibility_answers: responsibility.trim(),
-      motivation_reason: motivation.trim(),
-    });
-    setResponsibility("");
-    setMotivation("");
+    setSubmitting(true);
+    try {
+      await onSubmitQualification({
+        responsibility_answers: responsibility.trim(),
+        motivation_reason: motivation.trim(),
+      });
+      setResponsibility("");
+      setMotivation("");
+    } catch (err) {
+      setError(err?.message || "Gagal mengirim pengajuan kualifikasi.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -111,10 +119,11 @@ export default function QualificationView({
               )}
               <button
                 type="submit"
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover"
+                disabled={submitting}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover disabled:opacity-60"
               >
                 <IconAward className="h-5 w-5" />
-                Kirim Pengajuan
+                {submitting ? "Mengirim..." : "Kirim Pengajuan"}
               </button>
             </form>
           )}

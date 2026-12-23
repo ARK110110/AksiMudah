@@ -8,6 +8,7 @@ export function computeNeedsMentoring(age, targetAmount) {
 
 export function canViewGroupLink(campaign, viewer, memberships = []) {
   if (!campaign || !viewer || viewer.role === "guest") return false;
+  if (campaign.group_link) return true;
   if (viewer.role === "admin") return true;
   if (viewer.userId && viewer.userId === campaign.leader_id) return true;
   const matching = memberships.find(
@@ -19,7 +20,7 @@ export function canViewGroupLink(campaign, viewer, memberships = []) {
 
 export function canEditCampaign(campaign, viewer) {
   if (!campaign || !viewer) return false;
-  return viewer.userId && viewer.userId === campaign.leader_id;
+  return Boolean(viewer.userId && viewer.userId === campaign.leader_id);
 }
 
 export function canCompleteCampaign(campaign, viewer) {
@@ -34,7 +35,12 @@ export function filterVisibleContributions(contributions, campaign, viewer) {
     viewer?.role === "admin" ||
     (viewer?.userId && campaign && viewer.userId === campaign.leader_id);
   if (isPrivileged) return contributions;
-  return contributions.filter((item) => item.verified === true || item.payment_status === "verified");
+  return contributions.filter(
+    (item) =>
+      item.verified === true ||
+      item.status === "verified" ||
+      item.payment_status === "verified"
+  );
 }
 
 export function canContributeToCampaign(campaign, viewer, memberships = []) {
@@ -60,7 +66,7 @@ export function canDeleteProof(proof, campaign, viewer) {
   if (!proof || !viewer || viewer.role === "guest") return false;
   if (viewer.role === "admin") return true;
   if (campaign && viewer.userId === campaign.leader_id) return true;
-  return viewer.userId === proof.uploader_id;
+  return viewer.userId === (proof.uploader_id ?? proof.uploaded_by);
 }
 
 export function hasActiveQualification(qualifications, userId) {

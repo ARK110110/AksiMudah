@@ -23,6 +23,7 @@ export default function FastDonateWizard({
   viewer,
   onClose,
   onSubmitContribution,
+  onSyncPayment,
 }) {
   const activeCampaigns = campaigns.filter((c) => c.status === "active");
   const startingId = initialCampaign?.id ?? activeCampaigns[0]?.id ?? null;
@@ -38,6 +39,8 @@ export default function FastDonateWizard({
   );
   const [proofFile, setProofFile] = useState(null);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [receipt, setReceipt] = useState(null);
 
   if (!open) return null;
@@ -88,46 +91,88 @@ export default function FastDonateWizard({
     setStep(3);
   }
 
-  function handleConfirm() {
+  async function handleConfirm() {
     if (!campaign) return;
     setError("");
+    setSubmitting(true);
 
-    const numeric = Number(amount);
-    const refId = `AKM-${campaign.id}-${String(Date.now()).slice(-4)}`;
+    try {
+      const numeric = Math.round(Number(amount || 0));
 
-    if (mode === "money") {
-      onSubmitContribution({
-        mode: "money",
-        campaignId: campaign.id,
-        amount: numeric,
-        donorName: donorName.trim() || viewer?.full_name || "Donatur",
-        notes: notes.trim() || "Donasi melalui Donasi Cepat",
-        payment_status: "pending",
-      });
-      setReceipt({
-        refId,
-        campaignTitle: campaign.title,
-        label: formatRupiah(numeric),
-        statusText: "Menunggu pembayaran",
-      });
-    } else {
-      onSubmitContribution({
-        mode: "non_cash",
-        campaignId: campaign.id,
-        type: nonCashType,
-        donorName: donorName.trim() || viewer?.full_name || "Relawan",
-        notes: notes.trim(),
-        status: "pledged",
-        proofFileName: proofFile?.name || null,
-      });
-      setReceipt({
-        refId,
-        campaignTitle: campaign.title,
-        label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} — ${notes.trim()}`,
-        statusText: "Tercatat sebagai rencana kontribusi",
-      });
+      if (mode === "money") {
+        const res = await onSubmitContribution({
+          mode: "money",
+          campaignId: campaign.id,
+          amount: numeric,
+          donorName: donorName.trim() || viewer?.full_name || "Donatur",
+          notes: notes.trim() || "Donasi melalui Donasi Cepat",
+          payment_status: "pending",
+        });
+        const contrib = res?.contribution;
+        const snap = res?.snap;
+        setReceipt({
+          contributionId: contrib?.id || null,
+          refId:
+            contrib?.midtrans_order_id ||
+            `AKM-${campaign.id}-${String(Date.now()).slice(-4)}`,
+          campaignTitle: campaign.title,
+          label: formatRupiah(numeric),
+          statusText: contrib?.payment_status || "Menunggu pembayaran",
+          snapUrl: snap?.redirect_url || null,
+        });
+      } else {
+        const res = await onSubmitContribution({
+          mode: "non_cash",
+          campaignId: campaign.id,
+          type: nonCashType,
+          amount: 1,
+          donorName: donorName.trim() || viewer?.full_name || "Relawan",
+          notes: notes.trim(),
+          status: "pledged",
+          proofFileName: proofFile?.name || null,
+        });
+        const contrib = res?.contribution;
+        setReceipt({
+          contributionId: contrib?.id || null,
+          refId: `AKM-${campaign.id}-${contrib?.id || String(Date.now()).slice(-4)}`,
+          campaignTitle: campaign.title,
+          label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} — ${notes.trim()}`,
+          statusText: contrib?.status || "Tercatat sebagai rencana kontribusi",
+          snapUrl: null,
+        });
+      }
+      setStep(4);
+    } catch (err) {
+      setError(
+        err?.message ||
+          "Gagal mengirim kontribusi. Pastikan Anda sudah masuk dan terdaftar sebagai anggota tim yang disetujui."
+      );
+    } finally {
+      setSubmitting(false);
     }
-    setStep(4);
+  }
+
+  async function handleSyncStatus() {
+    if (!receipt?.contributionId || !onSyncPayment) return;
+    setSyncing(true);
+    try {
+      const updated = await onSyncPayment(receipt.contributionId);
+      if (updated) {
+        setReceipt((prev) =>
+          prev
+            ? {
+                ...prev,
+                statusText:
+                  updated.status === "verified"
+                    ? "Terverifikasi (Lunas)"
+                    : updated.payment_status || prev.statusText,
+              }
+            : prev
+        );
+      }
+    } finally {
+      setSyncing(false);
+    }
   }
 
   const stepsMeta = [
@@ -409,6 +454,9 @@ export default function FastDonateWizard({
               </div>
             ) : (
               <div className="space-y-4">
+                <p className="rounded-2xl border border-olive/25 bg-cream px-4 py-3 text-xs font-medium text-evergreen">
+                  Kontribusi barang, keahlian, atau tenaga hanya tersedia setelah pengajuan bergabung tim Anda disetujui leader kampanye.
+                </p>
                 <div>
                   <label
                     htmlFor="fast-noncash-type"
@@ -533,6 +581,12 @@ export default function FastDonateWizard({
               />
             </div>
 
+            {error && (
+              <p className="rounded-xl bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">
+                {error}
+              </p>
+            )}
+
             <div className="flex justify-between gap-2 border-t border-olive/15 pt-6">
               <button
                 type="button"
@@ -543,12 +597,17 @@ export default function FastDonateWizard({
               </button>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={handleConfirm}
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-8 text-base font-bold text-carbon hover:bg-gold-hover disabled:opacity-60"
               >
                 <IconHeart className="h-4 w-4" />
                 <span>
-                  {mode === "money" ? "Bayar Sekarang" : "Kirim Bantuan"}
+                  {submitting
+                    ? "Memproses..."
+                    : mode === "money"
+                      ? "Bayar Sekarang"
+                      : "Kirim Bantuan"}
                 </span>
               </button>
             </div>
@@ -577,13 +636,35 @@ export default function FastDonateWizard({
                 Status: {receipt.statusText}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={resetAndClose}
-              className="h-12 w-full rounded-full bg-evergreen px-8 text-base font-bold text-surface hover:bg-evergreen-deep sm:w-auto"
-            >
-              Kembali ke Beranda
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {receipt.snapUrl && (
+                <a
+                  href={receipt.snapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-12 items-center justify-center rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover"
+                >
+                  Bayar via Midtrans
+                </a>
+              )}
+              {receipt.contributionId && onSyncPayment && receipt.snapUrl && (
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={handleSyncStatus}
+                  className="h-12 rounded-full border border-evergreen/30 bg-surface px-6 text-sm font-bold text-evergreen hover:bg-cream disabled:opacity-60"
+                >
+                  {syncing ? "Menyinkronkan..." : "Cek Status Pembayaran"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="h-12 w-full rounded-full bg-evergreen px-8 text-base font-bold text-surface hover:bg-evergreen-deep sm:w-auto"
+              >
+                Kembali ke Beranda
+              </button>
+            </div>
           </div>
         )}
       </div>

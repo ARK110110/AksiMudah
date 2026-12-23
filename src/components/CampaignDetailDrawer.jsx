@@ -55,6 +55,9 @@ export default function CampaignDetailDrawer({
   const [proofCaption, setProofCaption] = useState("");
   const [proofFile, setProofFile] = useState(null);
   const [proofError, setProofError] = useState("");
+  const [proofBusy, setProofBusy] = useState(false);
+  const [joinError, setJoinError] = useState("");
+  const [joinBusy, setJoinBusy] = useState(false);
   const [editDesc, setEditDesc] = useState(campaign?.description || "");
   const [editContact, setEditContact] = useState(campaign?.leader_contact || "");
   const [editGroupLink, setEditGroupLink] = useState(campaign?.group_link || "");
@@ -79,6 +82,10 @@ export default function CampaignDetailDrawer({
   );
   const campaignProofs = proofs.filter((p) => p.campaign_id === campaign.id);
   const campaignReviews = reviews.filter((r) => r.campaign_id === campaign.id);
+  const topDonors = [...campaignContributions]
+    .filter((c) => c.type === "money" && Number(c.amount) > 0)
+    .sort((a, b) => Number(b.amount) - Number(a.amount))
+    .slice(0, 5);
 
   const collected = Number(
     campaign.live_collected_amount ?? campaign.collected_amount ?? 0
@@ -86,7 +93,7 @@ export default function CampaignDetailDrawer({
   const target = Number(campaign.target_amount || 0);
   const pct = calcProgressPercent(collected, target);
 
-  function handleProofSubmit(e) {
+  async function handleProofSubmit(e) {
     e.preventDefault();
     setProofError("");
     const err = validateProofFile(proofFile);
@@ -98,31 +105,50 @@ export default function CampaignDetailDrawer({
       setProofError("Caption bukti penyaluran wajib diisi.");
       return;
     }
-    onUploadProof({
-      campaign_id: campaign.id,
-      caption: proofCaption.trim(),
-      image_url: URL.createObjectURL(proofFile),
-      verified_by_leader: isOwner,
-    });
-    setProofCaption("");
-    setProofFile(null);
+    setProofBusy(true);
+    try {
+      await onUploadProof({
+        campaign_id: campaign.id,
+        caption: proofCaption.trim(),
+        file: proofFile,
+        image_url: URL.createObjectURL(proofFile),
+        verified_by_leader: isOwner,
+      });
+      setProofCaption("");
+      setProofFile(null);
+    } catch (uploadErr) {
+      setProofError(uploadErr?.message || "Gagal mengunggah bukti penyaluran.");
+    } finally {
+      setProofBusy(false);
+    }
   }
 
-  function handleSaveEdit(e) {
+  async function handleSaveEdit(e) {
     e.preventDefault();
-    onUpdateCampaign(campaign.id, {
+    await onUpdateCampaign(campaign.id, {
       description: editDesc.trim(),
       leader_contact: editContact.trim(),
-      group_link: editGroupLink.trim(),
+      group_link: editGroupLink.trim() || null,
     });
     setIsEditing(false);
   }
 
-  function handleJoinSubmit(e) {
+  async function handleJoinSubmit(e) {
     e.preventDefault();
-    if (!donationPlan.trim()) return;
-    onJoinCampaign(campaign.id, donationPlan.trim());
-    setDonationPlan("");
+    setJoinError("");
+    if (donationPlan.trim().length < 5) {
+      setJoinError("Rencana kontribusi minimal 5 karakter.");
+      return;
+    }
+    setJoinBusy(true);
+    try {
+      await onJoinCampaign(campaign.id, donationPlan.trim());
+      setDonationPlan("");
+    } catch (err) {
+      setJoinError(err?.message || "Gagal mengajukan bergabung.");
+    } finally {
+      setJoinBusy(false);
+    }
   }
 
   return (
@@ -369,6 +395,54 @@ export default function CampaignDetailDrawer({
                   </div>
                 </div>
               </div>
+
+              <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold text-evergreen">
+                    Top Donatur Uang
+                  </h3>
+                  <span className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-evergreen">
+                    {topDonors.length} donatur
+                  </span>
+                </div>
+                {topDonors.length === 0 ? (
+                  <p className="text-sm text-olive">
+                    Belum ada donasi uang tercatat. Jadilah donatur pertama!
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {topDonors.map((donor, idx) => (
+                      <div
+                        key={donor.id}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-olive/15 bg-canvas px-4 py-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
+                              idx === 0
+                                ? "bg-gold text-carbon"
+                                : "bg-evergreen text-cream"
+                            }`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-evergreen">
+                              {donor.contributor_name || donor.donor_name || "Donatur"}
+                            </p>
+                            <p className="text-xs text-olive">
+                              {donor.verified ? "Terverifikasi" : donor.payment_status || "Baru berdonasi"}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-sm font-extrabold text-evergreen tabular-num">
+                          {formatRupiah(donor.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -394,11 +468,15 @@ export default function CampaignDetailDrawer({
                         placeholder="Tuliskan rencana kontribusi, mis: membantu pengemasan dan dokumentasi..."
                         className="w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base"
                       />
+                      {joinError && (
+                        <p className="text-sm font-semibold text-red-700">{joinError}</p>
+                      )}
                       <button
                         type="submit"
-                        className="h-12 rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover"
+                        disabled={joinBusy}
+                        className="h-12 rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover disabled:opacity-60"
                       >
-                        Kirim Pengajuan Anggota
+                        {joinBusy ? "Mengirim..." : "Kirim Pengajuan Anggota"}
                       </button>
                     </form>
                   )}
@@ -424,7 +502,7 @@ export default function CampaignDetailDrawer({
                         >
                           <div className="space-y-1">
                             <p className="text-base font-bold text-evergreen">
-                              {m.applicant_name}{" "}
+                              {m.applicant_name || m.full_name || `User #${m.user_id}`}{" "}
                               <span className="ml-2 rounded-full bg-cream px-2 py-0.5 text-xs font-bold text-evergreen">
                                 {m.status}
                               </span>
@@ -563,10 +641,11 @@ export default function CampaignDetailDrawer({
                   )}
                   <button
                     type="submit"
-                    className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover"
+                    disabled={proofBusy}
+                    className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover disabled:opacity-60"
                   >
                     <IconUpload className="h-4 w-4" />
-                    <span>Unggah Bukti (maks. 5 MB)</span>
+                    <span>{proofBusy ? "Mengunggah..." : "Unggah Bukti (maks. 5 MB)"}</span>
                   </button>
                 </form>
               )}
@@ -585,9 +664,12 @@ export default function CampaignDetailDrawer({
                       <div className="relative h-48 w-full bg-cream">
                         <Image
                           src={proof.image_url}
-                          alt={proof.caption}
+                          alt={proof.caption || "Bukti penyaluran"}
                           fill
-                          unoptimized={proof.image_url?.startsWith("blob:")}
+                          unoptimized={
+                            proof.image_url?.startsWith("blob:") ||
+                            proof.image_url?.startsWith("http")
+                          }
                           sizes="(max-width: 768px) 100vw, 360px"
                           className="object-cover"
                         />

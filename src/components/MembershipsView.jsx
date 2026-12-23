@@ -55,12 +55,16 @@ export default function MembershipsView({
           <div className="grid gap-6 md:grid-cols-2">
             {myMemberships.map((mem) => {
               const campaign = campaigns.find((c) => c.id === mem.campaign_id);
-              if (!campaign) return null;
-              const approved = mem.status === "approved";
-              const pct = calcProgressPercent(
-                campaign.live_collected_amount ?? campaign.collected_amount,
-                campaign.target_amount
+              const title = campaign?.title || mem.title || `Kampanye #${mem.campaign_id}`;
+              const location = campaign?.location || mem.location || "Indonesia";
+              const categoryName = campaign?.category_name || "Komunitas";
+              const groupLink = mem.group_link || campaign?.group_link || null;
+              const collected = Number(
+                campaign?.live_collected_amount ?? campaign?.collected_amount ?? 0
               );
+              const target = Number(campaign?.target_amount ?? 0);
+              const approved = mem.status === "approved";
+              const pct = calcProgressPercent(collected, target);
 
               return (
                 <article
@@ -69,8 +73,8 @@ export default function MembershipsView({
                 >
                   <div className="relative h-40 w-full bg-cream">
                     <Image
-                      src={campaign.cover_image || "/images/hero-donation.jpg"}
-                      alt={campaign.title}
+                      src={campaign?.cover_image || "/images/hero-donation.jpg"}
+                      alt={title}
                       fill
                       sizes="(max-width: 768px) 100vw, 50vw"
                       className="object-cover"
@@ -90,10 +94,10 @@ export default function MembershipsView({
                   <div className="space-y-4 p-6">
                     <div>
                       <p className="text-xs font-semibold text-olive">
-                        {campaign.category_name} · {campaign.location}
+                        {categoryName} · {location}
                       </p>
                       <h3 className="mt-1 text-xl font-bold text-evergreen">
-                        {campaign.title}
+                        {title}
                       </h3>
                     </div>
 
@@ -101,18 +105,20 @@ export default function MembershipsView({
                       <strong>Rencana kontribusi:</strong> {mem.donation_plan}
                     </p>
 
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-sm font-bold text-evergreen tabular-num">
-                        <span>{formatRupiah(campaign.live_collected_amount)}</span>
-                        <span>{pct}%</span>
+                    {target > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-sm font-bold text-evergreen tabular-num">
+                          <span>{formatRupiah(collected)}</span>
+                          <span>{pct}%</span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-cream">
+                          <div
+                            className="h-full rounded-full bg-evergreen"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-cream">
-                        <div
-                          className="h-full rounded-full bg-evergreen"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
+                    )}
 
                     <div
                       className={`flex items-start gap-2 rounded-2xl p-4 text-sm ${
@@ -120,15 +126,19 @@ export default function MembershipsView({
                       }`}
                     >
                       <IconLock className="mt-0.5 h-4 w-4 shrink-0" />
-                      {approved ? (
+                      {approved && groupLink ? (
                         <a
-                          href={campaign.group_link}
+                          href={groupLink}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="break-all font-bold underline decoration-gold"
                         >
-                          {campaign.group_link}
+                          {groupLink}
                         </a>
+                      ) : approved ? (
+                        <span>
+                          Keanggotaan disetujui. Leader belum menambahkan tautan grup.
+                        </span>
                       ) : (
                         <span>
                           Link grup terkunci hingga pengajuan disetujui leader kampanye.
@@ -138,7 +148,16 @@ export default function MembershipsView({
 
                     <button
                       type="button"
-                      onClick={() => onSelectCampaign(campaign)}
+                      onClick={() =>
+                        onSelectCampaign(
+                          campaign || {
+                            id: mem.campaign_id,
+                            title,
+                            location,
+                            status: mem.campaign_status || "active",
+                          }
+                        )
+                      }
                       className="h-12 w-full rounded-full border-2 border-evergreen/30 text-base font-bold text-evergreen transition hover:border-evergreen hover:bg-canvas"
                     >
                       Buka Ruang Kampanye
