@@ -13,6 +13,14 @@ import {
   mapMidtransToContributionStatus,
 } from "../utils/midtransStatus.ts";
 
+const NOT_FINAL_PAID = ["pending", "authorize"];
+const REVERSED = [
+  "refund",
+  "partial_refund",
+  "chargeback",
+  "partial_chargeback",
+];
+
 async function syncCampaignCollectedAmount(campaignId: number) {
   const safeCampaignId = Number(campaignId);
   if (!Number.isInteger(safeCampaignId) || safeCampaignId <= 0) return;
@@ -27,7 +35,7 @@ async function syncCampaignCollectedAmount(campaignId: number) {
          and status = 'verified'
      ), 0)
      where c.id = ?`,
-    [safeCampaignId, safeCampaignId]
+    [safeCampaignId, safeCampaignId],
   );
 }
 
@@ -38,10 +46,16 @@ function isValidSignature(
     gross_amount?: string;
     signature_key?: string;
   },
-  serverKey: string
+  serverKey: string,
 ): boolean {
   const { order_id, status_code, gross_amount, signature_key } = payload;
-  if (!order_id || !status_code || !gross_amount || !signature_key || !serverKey) {
+  if (
+    !order_id ||
+    !status_code ||
+    !gross_amount ||
+    !signature_key ||
+    !serverKey
+  ) {
     return false;
   }
 
@@ -68,45 +82,54 @@ async function applyMidtransStatus(status: {
     `select id, campaign_id, amount, status
      from campaign_contributions
      where midtrans_order_id = ? limit 1`,
-    [status.order_id]
+    [status.order_id],
   );
   if (rows.length === 0) {
     return { ignored: true, reason: "order_not_found" as const };
   }
 
   const row = rows[0];
-  const expectedAmount = Math.round(Number(row.amount));
-  const incomingAmount = Math.round(Number(status.gross_amount));
-  if (Number.isNaN(incomingAmount) || incomingAmount !== expectedAmount) {
+  const expected = Math.round(Number(row.amount));
+  const incoming = Math.round(Number(status.gross_amount));
+  if (Number.isNaN(incoming) || incoming !== expected) {
     throw fail.badRequest("Nominal gross_amount tidak cocok dengan order");
   }
 
-  const mapped = mapMidtransToContributionStatus(
-    status.transaction_status,
-    status.fraud_status
-  );
+  const paid = isMidtransPaid(status.transaction_status, status.fraud_status);
+  const reversed = REVERSED.includes(status.transaction_status);
 
   await pool.query(
     `update campaign_contributions
      set payment_status = ?,
-         status = case when ? = 'verified' then 'verified' else status end
-     where id = ?`,
-    [status.transaction_status, mapped.contributionStatus, row.id]
+         status = case
+           when ? = 1 then 'verified'
+           when ? = 1 then 'pledged'
+           else status
+         end
+     where id = ?
+       and not (payment_status in ('settlement','capture') and ? in ('pending','authorize'))`,
+    [
+      status.transaction_status,
+      paid ? 1 : 0,
+      reversed ? 1 : 0,
+      row.id,
+      NOT_FINAL_PAID.includes(status.transaction_status)
+        ? status.transaction_status
+        : "-",
+    ],
   );
 
-  const shouldSync =
-    mapped.isFinalSuccess ||
-    isMidtransPaid(status.transaction_status, status.fraud_status);
+  await syncCampaignCollectedAmount(Number(row.campaign_id));
 
-  if (shouldSync && row.status !== "verified") {
-    await syncCampaignCollectedAmount(Number(row.campaign_id));
-  }
-
+  const [fresh] = await pool.query<RowDataPacket[]>(
+    "select payment_status, status from campaign_contributions where id = ? limit 1",
+    [row.id],
+  );
   return {
     ignored: false,
     order_id: status.order_id,
-    payment_status: status.transaction_status,
-    status: row.status === "verified" ? "verified" : mapped.contributionStatus,
+    payment_status: fresh[0].payment_status,
+    status: fresh[0].status,
   };
 }
 
@@ -115,7 +138,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
     const campaignId = Number(req.params.id);
     const [campaigns] = await pool.query<RowDataPacket[]>(
       "select leader_id from campaigns where id = ? limit 1",
-      [campaignId]
+      [campaignId],
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
@@ -130,7 +153,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
          join \`user\` u on u.id = cc.user_id
          where cc.campaign_id = ?
          order by cc.created_at desc`,
-        [campaignId]
+        [campaignId],
       );
       return res.json({ success: true, data: rows });
     }
@@ -141,7 +164,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
        join \`user\` u on u.id = cc.user_id
        where cc.campaign_id = ? and cc.status = 'verified'
        order by cc.created_at desc`,
-      [campaignId]
+      [campaignId],
     );
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -162,13 +185,13 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
       "select id, title, leader_id from campaigns where id = ? limit 1",
-      [campaignId]
+      [campaignId],
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
     const [users] = await pool.query<RowDataPacket[]>(
       "select full_name, email, phone from `user` where id = ? limit 1",
-      [userId]
+      [userId],
     );
     if (users.length === 0) throw fail.notFound("User tidak ditemukan");
 
@@ -178,11 +201,11 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       if (!isPrivileged) {
         const [members] = await pool.query<RowDataPacket[]>(
           "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
-          [campaignId, userId]
+          [campaignId, userId],
         );
         if (members.length === 0 || members[0].status !== "approved") {
           throw fail.forbidden(
-            "Untuk kontribusi barang, keahlian, atau tenaga, Anda harus bergabung dan disetujui di tim kampanye terlebih dahulu."
+            "Untuk kontribusi barang, keahlian, atau tenaga, Anda harus bergabung dan disetujui di tim kampanye terlebih dahulu.",
           );
         }
       }
@@ -191,11 +214,17 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         `insert into campaign_contributions
           (campaign_id, user_id, type, amount, description, status)
          values (?, ?, ?, ?, ?, 'pledged')`,
-        [campaignId, userId, input.type, input.amount, input.description ?? null]
+        [
+          campaignId,
+          userId,
+          input.type,
+          input.amount,
+          input.description ?? null,
+        ],
       );
       const [rows] = await pool.query<RowDataPacket[]>(
         "select * from campaign_contributions where id = ? limit 1",
-        [result.insertId]
+        [result.insertId],
       );
       return res
         .status(201)
@@ -227,15 +256,17 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         input.description ?? null,
         orderId,
         snap.token,
-      ]
+      ],
     );
 
     const [rows] = await pool.query<RowDataPacket[]>(
       "select * from campaign_contributions where id = ? limit 1",
-      [result.insertId]
+      [result.insertId],
     );
 
-    res.status(201).json({ success: true, data: { contribution: rows[0], snap } });
+    res
+      .status(201)
+      .json({ success: true, data: { contribution: rows[0], snap } });
   } catch (err) {
     next(err);
   }
@@ -249,7 +280,7 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
 
     const [rows] = await pool.query<RowDataPacket[]>(
       "select id, status from campaign_contributions where id = ? and campaign_id = ? limit 1",
-      [contribId, campaignId]
+      [contribId, campaignId],
     );
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
 
@@ -257,14 +288,14 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
       `update campaign_contributions
        set status = 'verified', verified_by = ?
        where id = ? and campaign_id = ?`,
-      [req.user.id, contribId, campaignId]
+      [req.user.id, contribId, campaignId],
     );
 
     await syncCampaignCollectedAmount(campaignId);
 
     const [updated] = await pool.query<RowDataPacket[]>(
       "select * from campaign_contributions where id = ? limit 1",
-      [contribId]
+      [contribId],
     );
     res.json({ success: true, data: updated[0] });
   } catch (err) {
@@ -275,7 +306,7 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
 export async function midtransNotification(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   try {
     const payload = (req.body ?? {}) as {
@@ -287,29 +318,42 @@ export async function midtransNotification(
       fraud_status?: string;
     };
 
-    if (payload.order_id?.startsWith("payment_notif_test_")) {
-      return res
-        .status(200)
-        .json({ success: true, message: "Test notification received" });
+    const orderId =
+      typeof payload.order_id === "string" ? payload.order_id : "";
+    if (!orderId || orderId.startsWith("payment_notif_test_")) {
+      return res.status(200).json({ success: true, message: "ok" });
     }
 
     const { serverKey } = getMidtransConfig();
-    if (!isValidSignature(payload, serverKey)) {
+    const signatureOk = isValidSignature(payload, serverKey);
+
+    let live: Awaited<ReturnType<typeof getMidtransTransactionStatus>> = null;
+    try {
+      live = await getMidtransTransactionStatus(orderId);
+    } catch (e) {
+      console.error("MIDTRANS_STATUS_API_FAIL", orderId, (e as Error).message);
+    }
+
+    if (!live && !signatureOk) {
+      console.error("MIDTRANS_WEBHOOK_REJECTED", {
+        orderId,
+        keyLen: serverKey.length,
+        keyLast4: serverKey.slice(-4),
+        sigPrefix: String(payload.signature_key ?? "").slice(0, 12),
+      });
       return res
         .status(403)
         .json({ success: false, message: "Invalid signature key" });
     }
 
-    const orderId = String(payload.order_id);
-    const liveStatus = await getMidtransTransactionStatus(orderId);
-    const effectiveStatus = liveStatus ?? {
+    const effective = live ?? {
       order_id: orderId,
       transaction_status: String(payload.transaction_status ?? ""),
       fraud_status: payload.fraud_status,
       gross_amount: String(payload.gross_amount ?? "0"),
     };
 
-    const result = await applyMidtransStatus(effectiveStatus);
+    const result = await applyMidtransStatus(effective);
     return res.status(200).json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -319,17 +363,19 @@ export async function midtransNotification(
 export async function syncPaymentStatus(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   try {
     const contribId = Number(req.params.contribId);
     const [rows] = await pool.query<RowDataPacket[]>(
-      `select id, campaign_id, midtrans_order_id, payment_status, status
-       from campaign_contributions
-       where id = ? limit 1`,
-      [contribId]
+      `select id, campaign_id, user_id, midtrans_order_id, payment_status, status
+   from campaign_contributions where id = ? limit 1`,
+      [contribId],
     );
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
+    if (req.user!.role !== "admin" && rows[0].user_id !== req.user!.id) {
+      throw fail.forbidden("Bukan kontribusi Anda");
+    }
 
     const row = rows[0];
     if (!row.midtrans_order_id) {
@@ -337,7 +383,7 @@ export async function syncPaymentStatus(
     }
 
     const liveStatus = await getMidtransTransactionStatus(
-      String(row.midtrans_order_id)
+      String(row.midtrans_order_id),
     );
     if (liveStatus) {
       await applyMidtransStatus(liveStatus);
@@ -345,10 +391,24 @@ export async function syncPaymentStatus(
 
     const [fresh] = await pool.query<RowDataPacket[]>(
       "select * from campaign_contributions where id = ? limit 1",
-      [contribId]
+      [contribId],
     );
     return res.json({ success: true, data: fresh[0] });
   } catch (err) {
     next(err);
   }
+}
+
+// hapus ini nanti (percobaan untuk memperbaiki bug midtrans)
+
+export function debugMidtransKey(_req: Request, res: Response) {
+  const { serverKey, isProduction } = getMidtransConfig();
+  res.json({
+    length: serverKey.length,
+    first14: serverKey.slice(0, 14),
+    last4: serverKey.slice(-4),
+    isProduction,
+    vercelEnv: process.env.VERCEL_ENV,
+    vercelCommit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
+  });
 }

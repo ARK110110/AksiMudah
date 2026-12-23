@@ -43,3 +43,6 @@ paymentsRouter.post(
   requireAuth,
   contribController.syncPaymentStatus,
 );
+
+// Hapus ini juga
+paymentsRouter.get("/midtrans/debug-key", contribController.debugMidtransKey);
