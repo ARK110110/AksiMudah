@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-cream: var(--bg-cream);
+  --color-cream-soft: var(--bg-cream-soft);
+  --color-evergreen: var(--brand-evergreen);
+  --color-evergreen-deep: var(--brand-evergreen-deep);
+  --color-evergreen-soft: var(--brand-evergreen-soft);
+  --color-carbon: var(--ink-carbon);
+  --color-gold: var(--accent-gold);
+  --color-gold-hover: var(--accent-gold-hover);
+  --color-olive: var(--accent-olive);
+  --color-olive-soft: var(--accent-olive-soft);
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: var(--font-display), "Space Grotesk", system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --bg-canvas: #FAF7EE;
+  --bg-surface: #FFFFFF;
+  --bg-cream: #F2EBCD;
+  --bg-cream-soft: #F7F2DE;
+  --brand-evergreen: #083E2F;
+  --brand-evergreen-deep: #052B20;
+  --brand-evergreen-soft: #E8F0EC;
+  --ink-carbon: #1C1D1D;
+  --accent-gold: #F4BB35;
+  --accent-gold-hover: #E5AA22;
+  --accent-olive: #7E7D32;
+  --accent-olive-soft: #F1F0DF;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-size: 16px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--ink-carbon);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+.tabular-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.solarpunk-grid {
+  background-image:
+    linear-gradient(to right, rgba(8, 62, 47, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 62, 47, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(126, 125, 50, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(8, 62, 47, 0.55);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
 }

@@ -1,0 +1,594 @@
+"use client";
+
+import { useState } from "react";
+import {
+  IconAward,
+  IconCheck,
+  IconPlus,
+  IconShieldCheck,
+  IconTrash,
+  IconWallet,
+} from "../../src/components/Icons";
+import {
+  CAMPAIGN_STATUS_LABELS,
+  QUALIFICATION_STATUS_LABELS,
+} from "../../src/services/contracts";
+import {
+  calcProgressPercent,
+  formatDateTimeWIB,
+  formatRupiah,
+  formatRupiahCompact,
+} from "../../src/utils/format";
+import { canCompleteCampaign } from "../../src/utils/guards";
+
+export default function DashboardWorkspace({
+  viewer,
+  campaigns,
+  categories,
+  qualifications,
+  onSelectCampaign,
+  onCompleteCampaign,
+  onReviewCampaign,
+  onReviewQualification,
+  onAddCategory,
+  onDeleteCategory,
+}) {
+  const [subTab, setSubTab] = useState("campaigns");
+  const [qualFilter, setQualFilter] = useState("all");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [catError, setCatError] = useState("");
+  const [reviewingId, setReviewingId] = useState(null);
+  const [reviewNote, setReviewNote] = useState("");
+
+  const isAdmin = viewer?.role === "admin";
+  const activeCount = campaigns.filter((c) => c.status === "active").length;
+  const pendingCount = campaigns.filter(
+    (c) => c.status === "pending_approval"
+  ).length;
+  const completedCount = campaigns.filter((c) => c.status === "completed").length;
+  const revisionCount = campaigns.filter(
+    (c) => c.status === "needs_revision"
+  ).length;
+  const mentoredCount = campaigns.filter((c) => c.needs_mentoring).length;
+
+  const totalVerified = campaigns.reduce(
+    (sum, c) => sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
+    0
+  );
+  const totalTarget = campaigns.reduce(
+    (sum, c) => sum + Number(c.target_amount || 0),
+    0
+  );
+  const overallPct = calcProgressPercent(totalVerified, totalTarget);
+
+  const filteredQuals = qualifications.filter((q) =>
+    qualFilter === "all" ? true : q.status === qualFilter
+  );
+
+  async function handleCategorySubmit(e) {
+    e.preventDefault();
+    setCatError("");
+    const trimmed = newCategoryName.trim();
+    if (trimmed.length < 2) {
+      setCatError("Nama kategori minimal 2 karakter.");
+      return;
+    }
+    const exists = categories.some(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (exists) {
+      setCatError("Nama kategori sudah terdaftar.");
+      return;
+    }
+    try {
+      await onAddCategory(trimmed);
+      setNewCategoryName("");
+    } catch (err) {
+      setCatError(err?.message || "Gagal menambahkan kategori.");
+    }
+  }
+
+  async function handleCategoryRemove(cat) {
+    setCatError("");
+    const used = campaigns.some((c) => c.category_id === cat.id);
+    if (used) {
+      setCatError(
+        `Kategori "${cat.name}" masih digunakan oleh kampanye.`
+      );
+      return;
+    }
+    try {
+      await onDeleteCategory(cat.id);
+    } catch (err) {
+      setCatError(err?.message || "Gagal menghapus kategori.");
+    }
+  }
+
+  const pipelineStats = [
+    { label: "Aktif", count: activeCount, color: "bg-evergreen" },
+    { label: "Menunggu", count: pendingCount, color: "bg-gold" },
+    { label: "Perlu Revisi", count: revisionCount, color: "bg-olive" },
+    { label: "Selesai", count: completedCount, color: "bg-evergreen/45" },
+  ];
+
+  const miniBars = [38, 56, 44, 72, 66, 84, Math.max(24, overallPct)];
+
+  return (
+    <section className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-3xl font-extrabold text-evergreen">
+            Dashboard
+          </h2>
+          <p className="mt-2 max-w-xl text-base text-carbon/80">
+            Kelola kampanye, moderasi pengajuan, dan kategori dari satu tempat.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2 rounded-full border border-olive/25 bg-surface p-2">
+          {[
+            { id: "campaigns", label: `Kampanye (${campaigns.length})` },
+            ...(isAdmin
+              ? [
+                  {
+                    id: "qualifications",
+                    label: `Kualifikasi (${qualifications.length})`,
+                  },
+                  { id: "categories", label: `Kategori (${categories.length})` },
+                ]
+              : []),
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id)}
+              className={`h-10 rounded-full px-4 text-sm font-bold transition ${
+                subTab === tab.id
+                  ? "bg-evergreen text-surface"
+                  : "text-carbon hover:bg-cream"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="flex flex-col justify-between rounded-3xl bg-evergreen p-6 text-surface shadow-md lg:col-span-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-cream/80">
+                Total Dana Terverifikasi
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-surface tabular-num sm:text-4xl">
+                {formatRupiah(totalVerified)}
+              </p>
+            </div>
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gold text-carbon">
+              <IconWallet className="h-6 w-6" />
+            </span>
+          </div>
+
+          <div className="mt-6 flex items-end justify-between gap-6">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-cream/15 px-3 py-1 text-xs font-bold text-gold">
+                {overallPct}% dari {formatRupiahCompact(totalTarget)}
+              </span>
+              <p className="mt-2 text-xs text-cream/70">
+                Transaksi berstatus terverifikasi
+              </p>
+            </div>
+            <div className="flex h-14 items-end gap-2" aria-hidden="true">
+              {miniBars.map((h, i) => (
+                <div
+                  key={i}
+                  className={`w-3 rounded-t-md ${
+                    i === miniBars.length - 1 ? "bg-gold" : "bg-cream/35"
+                  }`}
+                  style={{ height: `${h}%` }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3 lg:col-span-7">
+          <div className="flex flex-col justify-between rounded-3xl border border-olive/25 bg-surface p-6">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-olive">Kampanye Aktif</p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-evergreen-soft text-evergreen">
+                <IconShieldCheck className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-6">
+              <p className="text-4xl font-extrabold text-evergreen tabular-num">
+                {activeCount}
+              </p>
+              <p className="mt-1 text-xs text-olive">
+                {completedCount} selesai tersalurkan
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-3xl border border-olive/25 bg-cream p-6">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-evergreen">
+                Menunggu Review
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-evergreen">
+                <IconAward className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-6">
+              <p className="text-4xl font-extrabold text-evergreen tabular-num">
+                {pendingCount}
+              </p>
+              <p className="mt-1 text-xs text-carbon/75">
+                {revisionCount} perlu revisi
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-3xl border border-olive/25 bg-surface p-6">
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-olive">Pendampingan</p>
+              <span className="inline-flex whitespace-nowrap rounded-full bg-cream px-2 py-0.5 text-xs font-bold text-evergreen">
+                Mentor
+              </span>
+            </div>
+            <div className="mt-4">
+              <p className="text-4xl font-extrabold text-evergreen tabular-num">
+                {mentoredCount}
+              </p>
+              <p className="mt-1 text-xs text-olive">
+                Kampanye didampingi
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-olive/25 bg-surface p-6 sm:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-evergreen">
+                Distribusi Kampanye
+              </p>
+              <div className="flex flex-wrap gap-4 text-xs font-semibold text-carbon/80">
+                {pipelineStats.map((s) => (
+                  <span key={s.label} className="inline-flex items-center gap-1.5">
+                    <span className={`h-2.5 w-2.5 rounded-full ${s.color}`} />
+                    {s.label}: {s.count}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="mt-4 flex h-4 w-full overflow-hidden rounded-full bg-canvas">
+              {pipelineStats.map((s) => {
+                const width =
+                  campaigns.length > 0 ? (s.count / campaigns.length) * 100 : 0;
+                if (width <= 0) return null;
+                return (
+                  <div
+                    key={s.label}
+                    className={`${s.color} transition-all`}
+                    style={{ width: `${width}%` }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {subTab === "campaigns" && (
+        <div className="rounded-3xl border border-olive/25 bg-surface p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h3 className="text-xl font-bold text-evergreen">
+              Antrean &amp; Moderasi Kampanye
+            </h3>
+            <span className="text-sm text-olive">
+              Klik judul untuk membuka detail, bukti, dan anggota
+            </span>
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-base">
+              <thead>
+                <tr className="border-b border-olive/25 text-xs font-bold uppercase tracking-wider text-olive">
+                  <th className="py-4 pr-4">Kampanye</th>
+                  <th className="py-4 pr-4">Dana</th>
+                  <th className="py-4 pr-4">Status</th>
+                  <th className="py-4 pr-4">Mentor</th>
+                  <th className="py-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {campaigns.map((c) => {
+                  const pct = calcProgressPercent(
+                    c.live_collected_amount ?? c.collected_amount,
+                    c.target_amount
+                  );
+                  return (
+                    <tr
+                      key={c.id}
+                      className="border-b border-olive/15 last:border-b-0"
+                    >
+                      <td className="py-4 pr-4">
+                        <button
+                          type="button"
+                          onClick={() => onSelectCampaign(c)}
+                          className="text-left font-bold text-evergreen hover:underline"
+                        >
+                          {c.title}
+                        </button>
+                        <p className="text-sm text-olive">
+                          {c.category_name} · {c.location} · {c.leader_name}
+                        </p>
+                      </td>
+                      <td className="py-4 pr-4">
+                        <p className="text-sm font-bold text-evergreen tabular-num">
+                          {formatRupiahCompact(
+                            c.live_collected_amount ?? c.collected_amount
+                          )}
+                        </p>
+                        <div className="mt-1 h-2 w-24 overflow-hidden rounded-full bg-cream">
+                          <div
+                            className="h-full bg-evergreen"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-4 pr-4">
+                        <span
+                          className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${
+                            c.status === "active"
+                              ? "bg-evergreen text-surface"
+                              : c.status === "completed"
+                                ? "bg-evergreen-soft text-evergreen"
+                                : "bg-cream text-evergreen"
+                          }`}
+                        >
+                          {CAMPAIGN_STATUS_LABELS[c.status] || c.status}
+                        </span>
+                      </td>
+                      <td className="py-4 pr-4 text-sm font-semibold text-carbon">
+                        {c.needs_mentoring ? "Ya" : "Mandiri"}
+                      </td>
+                      <td className="py-4 text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {isAdmin && c.status !== "completed" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReviewingId(reviewingId === c.id ? null : c.id);
+                                setReviewNote("");
+                              }}
+                              className="h-10 rounded-full border border-evergreen/35 px-4 text-sm font-bold text-evergreen hover:bg-cream"
+                            >
+                              Moderasi
+                            </button>
+                          )}
+                          {canCompleteCampaign(c, viewer) && (
+                            <button
+                              type="button"
+                              onClick={() => onCompleteCampaign(c.id)}
+                              className="h-10 rounded-full bg-evergreen px-4 text-sm font-bold text-surface hover:bg-evergreen-deep"
+                            >
+                              Selesaikan
+                            </button>
+                          )}
+                        </div>
+
+                        {reviewingId === c.id && (
+                          <div className="mt-4 rounded-2xl border border-olive/30 bg-canvas p-4 text-left">
+                            <input
+                              type="text"
+                              value={reviewNote}
+                              onChange={(e) => setReviewNote(e.target.value)}
+                              placeholder="Catatan moderasi admin..."
+                              className="h-10 w-full rounded-xl border border-olive/35 bg-surface px-4 text-sm"
+                            />
+                            <div className="mt-2 flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onReviewCampaign(c.id, "needs_revision", reviewNote);
+                                  setReviewingId(null);
+                                }}
+                                className="h-8 rounded-full border border-olive/40 bg-surface px-4 text-xs font-bold text-carbon"
+                              >
+                                Perlu Revisi
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onReviewCampaign(c.id, "rejected", reviewNote);
+                                  setReviewingId(null);
+                                }}
+                                className="h-8 rounded-full border border-red-300 bg-red-50 px-4 text-xs font-bold text-red-700"
+                              >
+                                Tolak
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onReviewCampaign(c.id, "approved", reviewNote);
+                                  setReviewingId(null);
+                                }}
+                                className="h-8 rounded-full bg-gold px-4 text-xs font-bold text-carbon"
+                              >
+                                Setujui → Aktif
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {subTab === "qualifications" && isAdmin && (
+        <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h3 className="text-xl font-bold text-evergreen">
+              Pengajuan Kualifikasi Leader
+            </h3>
+            <select
+              value={qualFilter}
+              onChange={(e) => setQualFilter(e.target.value)}
+              className="h-10 rounded-full border border-olive/35 bg-canvas px-4 text-sm font-semibold text-carbon"
+            >
+              <option value="all">Semua status</option>
+              <option value="pending">pending</option>
+              <option value="interview">interview</option>
+              <option value="approved">approved</option>
+              <option value="rejected">rejected</option>
+            </select>
+          </div>
+
+          <div className="space-y-4">
+            {filteredQuals.map((q) => (
+              <div
+                key={q.id}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-olive/20 bg-canvas p-6 lg:flex-row lg:items-center"
+              >
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-lg font-bold text-evergreen">
+                      {q.applicant_name}
+                    </span>
+                    <span className="rounded-full bg-surface px-3 py-0.5 text-xs font-bold text-olive">
+                      {q.age_tier || "<17"}
+                    </span>
+                    <span
+                      className={`rounded-full px-3 py-0.5 text-xs font-bold ${
+                        q.status === "approved"
+                          ? "bg-evergreen text-surface"
+                          : "bg-cream text-evergreen"
+                      }`}
+                    >
+                      {QUALIFICATION_STATUS_LABELS[q.status] || q.status}
+                    </span>
+                  </div>
+                  <p className="text-sm text-olive">{q.applicant_email}</p>
+                  <p className="text-base text-carbon">
+                    <strong>Motivasi:</strong> {q.motivation_reason}
+                  </p>
+                  <p className="text-sm text-carbon/80">
+                    <strong>Tanggung jawab:</strong> {q.responsibility_answers}
+                  </p>
+                  {q.interview_date && (
+                    <p className="text-sm font-bold text-evergreen">
+                      Jadwal Wawancara: {formatDateTimeWIB(q.interview_date)}
+                    </p>
+                  )}
+                </div>
+
+                {q.status !== "approved" && q.status !== "rejected" && (
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onReviewQualification(q.id, "interview")}
+                      className="h-10 rounded-full border-2 border-evergreen px-4 text-sm font-bold text-evergreen hover:bg-surface"
+                    >
+                      Jadwalkan Wawancara
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReviewQualification(q.id, "rejected")}
+                      className="h-10 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
+                    >
+                      Tolak
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReviewQualification(q.id, "approved")}
+                      className="inline-flex h-10 items-center gap-1 rounded-full bg-gold px-4 text-sm font-bold text-carbon hover:bg-gold-hover"
+                    >
+                      <IconCheck className="h-4 w-4" />
+                      Setujui Leader
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {subTab === "categories" && isAdmin && (
+        <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-6">
+          <div>
+            <h3 className="text-xl font-bold text-evergreen">
+              Manajemen Kategori
+            </h3>
+            <p className="mt-1 text-base text-olive">
+              Kategori terurut alfabetis. Kategori yang masih dipakai kampanye tidak dapat dihapus.
+            </p>
+          </div>
+
+          <form onSubmit={handleCategorySubmit} className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="Tambah kategori baru (mis: Lingkungan)"
+              className="h-12 flex-1 rounded-full border border-olive/35 bg-canvas px-6 text-base focus:border-evergreen focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-gold px-6 text-base font-bold text-carbon hover:bg-gold-hover"
+            >
+              <IconPlus className="h-4 w-4" />
+              Tambah Kategori
+            </button>
+          </form>
+
+          {catError && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-bold text-red-800"
+            >
+              {catError}
+            </p>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((cat) => {
+              const usageCount = campaigns.filter(
+                (c) => c.category_id === cat.id
+              ).length;
+              return (
+                <div
+                  key={cat.id}
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-olive/25 bg-canvas p-4"
+                >
+                  <div>
+                    <p className="text-base font-bold text-evergreen">
+                      {cat.name}
+                    </p>
+                    <p className="text-xs text-olive">
+                      {usageCount} kampanye terkait
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCategoryRemove(cat)}
+                    aria-label={`Hapus kategori ${cat.name}`}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-olive/30 text-carbon transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                  >
+                    <IconTrash className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
