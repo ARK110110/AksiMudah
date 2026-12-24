@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { IconAward, IconShieldCheck } from "../../src/components/Icons";
-import { QUALIFICATION_STATUS_LABELS } from "../../src/services/contracts";
+import {
+  GUARANTOR_RELATIONS,
+  GUARANTOR_RELATION_LABELS,
+  QUALIFICATION_STATUS_LABELS,
+} from "../../src/services/contracts";
 import { formatDateTimeWIB } from "../../src/utils/format";
 import { hasActiveQualification } from "../../src/utils/guards";
 
@@ -14,18 +18,29 @@ export default function QualificationView({
 }) {
   const [responsibility, setResponsibility] = useState("");
   const [motivation, setMotivation] = useState("");
+  const [guarantorName, setGuarantorName] = useState("");
+  const [guarantorPhone, setGuarantorPhone] = useState("");
+  const [guarantorRelation, setGuarantorRelation] = useState("orang_tua");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const isGuest = !viewer || viewer.role === "guest";
+  const viewerAge = typeof viewer?.age === "number" ? viewer.age : null;
+  const requiresGuarantor = viewerAge !== null && viewerAge >= 13 && viewerAge < 18;
+  const isUnderageBlocked = viewerAge !== null && viewerAge < 13;
+
   const myHistory = qualifications
-    .filter((q) => q.user_id === viewer?.userId)
+    .filter((q) => Number(q.user_id) === Number(viewer?.userId))
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const blocked = hasActiveQualification(qualifications, viewer?.userId);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    if (isUnderageBlocked) {
+      setError("Minimal usia 13 tahun untuk mengajukan kualifikasi leader.");
+      return;
+    }
     if (responsibility.trim().length < 10) {
       setError("Jawaban tanggung jawab minimal 10 karakter.");
       return;
@@ -34,14 +49,26 @@ export default function QualificationView({
       setError("Alasan motivasi minimal 10 karakter.");
       return;
     }
+    if (requiresGuarantor) {
+      if (!guarantorName.trim() || !guarantorPhone.trim() || !guarantorRelation) {
+        setError("Usia 13–17 wajib mengisi nama, nomor kontak, dan hubungan penjamin/pendamping.");
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       await onSubmitQualification({
         responsibility_answers: responsibility.trim(),
         motivation_reason: motivation.trim(),
+        guarantor_name: guarantorName.trim() || null,
+        guarantor_phone: guarantorPhone.trim() || null,
+        guarantor_relation: requiresGuarantor ? guarantorRelation : null,
       });
       setResponsibility("");
       setMotivation("");
+      setGuarantorName("");
+      setGuarantorPhone("");
     } catch (err) {
       setError(err?.message || "Gagal mengirim pengajuan kualifikasi.");
     } finally {
@@ -57,8 +84,7 @@ export default function QualificationView({
             Ajukan Diri Sebagai Leader
           </h2>
           <p className="mt-2 text-base text-carbon/85">
-            Admin meninjau komitmen tanggung jawab dan dapat menjadwalkan wawancara sebelum
-            mengaktifkan akun sebagai leader.
+            Admin meninjau komitmen tanggung jawab, penjamin (usia 13–17), dan dapat menjadwalkan wawancara.
           </p>
         </div>
 
@@ -75,6 +101,10 @@ export default function QualificationView({
               >
                 Masuk / Daftar Akun
               </button>
+            </div>
+          ) : isUnderageBlocked ? (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
+              Minimal usia 13 tahun untuk mengajukan kualifikasi leader.
             </div>
           ) : blocked ? (
             <div className="flex items-start gap-4 rounded-2xl border border-evergreen/25 bg-cream p-6">
@@ -102,6 +132,7 @@ export default function QualificationView({
                   className="mt-2 w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base focus:border-evergreen focus:outline-none"
                 />
               </div>
+
               <div>
                 <label className="block text-sm font-bold text-evergreen">
                   Motivasi Memimpin Kampanye
@@ -114,9 +145,61 @@ export default function QualificationView({
                   className="mt-2 w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base focus:border-evergreen focus:outline-none"
                 />
               </div>
-              {error && (
-                <p className="text-sm font-bold text-red-700">{error}</p>
-              )}
+
+              <div className="rounded-2xl border border-olive/25 bg-cream/50 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-evergreen">
+                    Data Penjamin / Pendamping {requiresGuarantor ? "(Wajib Usia 13–17)" : "(Opsional)"}
+                  </h3>
+                  {viewerAge !== null && (
+                    <span className="rounded-full bg-surface px-3 py-0.5 text-xs font-bold text-olive">
+                      Usia {viewerAge} thn
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-xs font-bold text-carbon">
+                    Nama Penjamin
+                    <input
+                      type="text"
+                      required={requiresGuarantor}
+                      value={guarantorName}
+                      onChange={(e) => setGuarantorName(e.target.value)}
+                      placeholder="Nama orang tua / guru pembimbing"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-surface px-3.5 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-carbon">
+                    Nomor HP / WhatsApp Penjamin
+                    <input
+                      type="tel"
+                      required={requiresGuarantor}
+                      value={guarantorPhone}
+                      onChange={(e) => setGuarantorPhone(e.target.value)}
+                      placeholder="0812xxxxxxxx"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-surface px-3.5 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-carbon sm:col-span-2">
+                    Hubungan Penjamin
+                    <select
+                      value={guarantorRelation}
+                      onChange={(e) => setGuarantorRelation(e.target.value)}
+                      className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-surface px-3.5 text-sm"
+                    >
+                      {GUARANTOR_RELATIONS.map((rel) => (
+                        <option key={rel.value} value={rel.value}>
+                          {rel.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              {error && <p className="text-sm font-bold text-red-700">{error}</p>}
+
               <button
                 type="submit"
                 disabled={submitting}
@@ -131,9 +214,7 @@ export default function QualificationView({
       </div>
 
       <div className="space-y-4 lg:col-span-5">
-        <h3 className="text-xl font-bold text-evergreen">
-          Riwayat Pengajuan
-        </h3>
+        <h3 className="text-xl font-bold text-evergreen">Riwayat Pengajuan</h3>
         {myHistory.length === 0 ? (
           <div className="rounded-3xl border border-olive/25 bg-cream p-6 text-base text-carbon/80">
             Belum ada riwayat pengajuan kualifikasi untuk akun ini.
@@ -145,9 +226,7 @@ export default function QualificationView({
               className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-olive">
-                  Pengajuan #{item.id}
-                </span>
+                <span className="text-sm font-bold text-olive">Pengajuan #{item.id}</span>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-bold ${
                     item.status === "approved"
@@ -158,9 +237,20 @@ export default function QualificationView({
                   {QUALIFICATION_STATUS_LABELS[item.status] || item.status}
                 </span>
               </div>
-              <p className="text-base font-semibold text-carbon">
-                {item.motivation_reason}
-              </p>
+              <p className="text-base font-semibold text-carbon">{item.motivation_reason}</p>
+              {item.guarantor_name && (
+                <p className="text-xs text-carbon/80">
+                  Penjamin: <strong>{item.guarantor_name}</strong> (
+                  {GUARANTOR_RELATION_LABELS[item.guarantor_relation] || item.guarantor_relation} ·{" "}
+                  {item.guarantor_phone}) ·{" "}
+                  <span className="font-bold text-evergreen">
+                    {item.guarantor_confirmed ? "Terkonfirmasi" : "Belum dikonfirmasi"}
+                  </span>
+                </p>
+              )}
+              {item.guarantor_note && (
+                <p className="text-xs text-olive">Catatan Penjamin: {item.guarantor_note}</p>
+              )}
               {item.interview_date && (
                 <p className="text-sm font-bold text-evergreen">
                   Wawancara: {formatDateTimeWIB(item.interview_date)}

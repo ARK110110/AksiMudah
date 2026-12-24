@@ -41,6 +41,22 @@ export const CONTRIBUTION_TYPE_LABELS = Object.freeze({
   labor: "Tenaga",
 });
 
+export const GUARANTOR_RELATIONS = Object.freeze([
+  { value: "orang_tua", label: "Orang Tua / Wali" },
+  { value: "guru_pembimbing", label: "Guru Pembimbing" },
+  { value: "wali_kelas", label: "Wali Kelas" },
+  { value: "rekan_tim", label: "Rekan Tim" },
+  { value: "kontak_darurat", label: "Kontak Darurat" },
+]);
+
+export const GUARANTOR_RELATION_LABELS = Object.freeze({
+  orang_tua: "Orang Tua / Wali",
+  guru_pembimbing: "Guru Pembimbing",
+  wali_kelas: "Wali Kelas",
+  rekan_tim: "Rekan Tim",
+  kontak_darurat: "Kontak Darurat",
+});
+
 export const QUALIFICATION_STATUS = Object.freeze({
   PENDING: "pending",
   INTERVIEW: "interview",

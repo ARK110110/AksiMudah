@@ -5,12 +5,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { authApi } from "../services/aksimudahApi";
 import { setStoredToken } from "../services/apiClient";
+import { computeAgeFromBirthDate } from "../utils/format";
 import { IconBrandMarkDark, IconEye, IconEyeOff, IconLock } from "./Icons";
 
-export default function AuthSplitCard({
-  mode = "register",
-  onSuccess,
-}) {
+export default function AuthSplitCard({ mode = "register", onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -22,7 +20,8 @@ export default function AuthSplitCard({
     full_name: "",
     email: "",
     phone: "",
-    birth_date: "2006-05-15",
+    avatar_url: "",
+    birth_date: "2008-05-15",
     password: "",
     confirm_password: "",
   });
@@ -30,7 +29,6 @@ export default function AuthSplitCard({
   const [loginForm, setLoginForm] = useState({
     email: "",
     password: "",
-    confirm_password: "",
   });
 
   const isRegister = mode === "register";
@@ -57,12 +55,19 @@ export default function AuthSplitCard({
       return;
     }
 
+    const { age } = computeAgeFromBirthDate(registerForm.birth_date);
+    if (age === null || age < 13) {
+      setError("Minimal usia untuk mendaftar adalah 13 tahun.");
+      return;
+    }
+
     setLoading(true);
     try {
       const payload = {
         full_name: registerForm.full_name.trim(),
         email: registerForm.email.trim().toLowerCase(),
         phone: registerForm.phone.trim() || null,
+        avatar_url: registerForm.avatar_url.trim() || null,
         birth_date: registerForm.birth_date,
         password: registerForm.password,
       };
@@ -103,15 +108,6 @@ export default function AuthSplitCard({
 
   const showcasePanel = (
     <div className="relative hidden h-full flex-col overflow-hidden rounded-3xl bg-evergreen p-8 text-cream lg:flex lg:p-10">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-gold/15 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-16 -left-10 h-56 w-56 rounded-full bg-olive/25 blur-3xl"
-      />
-
       <div className="relative z-10 space-y-3">
         <h2 className="font-display text-3xl font-bold leading-snug text-surface sm:text-4xl">
           {isRegister
@@ -120,23 +116,20 @@ export default function AuthSplitCard({
         </h2>
         <p className="text-sm leading-relaxed text-cream/85 sm:text-base">
           {isRegister
-            ? "Pantau status keanggotaan tim, buka grup koordinasi terverifikasi, dan kelola kampanye bersama komunitas."
-            : "Lanjutkan pengelolaan kampanye, verifikasi kontribusi, dan pantau bukti penyaluran lapangan secara real-time."}
+            ? "Terbuka untuk usia 13+ dengan aturan pendampingan dan batas kampanye yang jelas."
+            : "Lanjutkan pengelolaan kampanye, verifikasi kontribusi, dan pantau bukti penyaluran lapangan."}
         </p>
       </div>
-
-      {/* <div className="relative z-10 mt-8 overflow-hidden rounded-2xl border border-cream/20 bg-evergreen-deep/40 shadow-xl"> */}
-        <div className="relative h-full w-full rounded-2xl border border-cream/20 bg-evergreen-deep/40 shadow-xl overflow-hidden mt-8">
-          <Image
-            src="https://res.cloudinary.com/j3vazowg/image/upload/v1798071115/download_1.jpg"
-            alt="Ilustrasi kolaborasi donasi dan penyaluran komunitas AksiMudah"
-            fill
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            loading="eager"
-            className="object-cover"
-          />
-        </div>
-      {/* </div> */}
+      <div className="relative mt-8 h-full w-full overflow-hidden rounded-2xl border border-cream/20 bg-evergreen-deep/40 shadow-xl">
+        <Image
+          src="https://res.cloudinary.com/j3vazowg/image/upload/v1798071115/download_1.jpg"
+          alt="Ilustrasi kolaborasi donasi dan penyaluran komunitas AksiMudah"
+          fill
+          sizes="(max-width: 1200px) 50vw, 33vw"
+          loading="eager"
+          className="object-cover"
+        />
+      </div>
     </div>
   );
 
@@ -155,7 +148,7 @@ export default function AuthSplitCard({
             Mulai Aksi Komunitas
           </h1>
           <p className="mt-1.5 text-sm text-carbon/75">
-            Buat akun untuk berdonasi, bergabung dengan tim relawan, atau memimpin kampanye.
+            Minimal usia 13 tahun. Usia 13–17 memiliki batas target kampanye Rp 2 jt tanpa pendampingan.
           </p>
         </div>
 
@@ -167,9 +160,7 @@ export default function AuthSplitCard({
                 required
                 minLength={2}
                 value={registerForm.full_name}
-                onChange={(e) =>
-                  setRegisterForm((f) => ({ ...f, full_name: e.target.value }))
-                }
+                onChange={(e) => setRegisterForm((f) => ({ ...f, full_name: e.target.value }))}
                 placeholder="John Doe"
                 className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
               />
@@ -179,9 +170,7 @@ export default function AuthSplitCard({
               <input
                 type="tel"
                 value={registerForm.phone}
-                onChange={(e) =>
-                  setRegisterForm((f) => ({ ...f, phone: e.target.value }))
-                }
+                onChange={(e) => setRegisterForm((f) => ({ ...f, phone: e.target.value }))}
                 placeholder="081234567890"
                 className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
               />
@@ -195,22 +184,18 @@ export default function AuthSplitCard({
                 type="email"
                 required
                 value={registerForm.email}
-                onChange={(e) =>
-                  setRegisterForm((f) => ({ ...f, email: e.target.value }))
-                }
-                placeholder="john@email.com"
+                onChange={(e) => setRegisterForm((f) => ({ ...f, email: e.target.value }))}
+                placeholder="john@gmail.com"
                 className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
               />
             </label>
             <label className="block text-sm font-semibold text-carbon">
-              Tanggal Lahir
+              Tanggal Lahir (Min. 13 thn)
               <input
                 type="date"
                 required
                 value={registerForm.birth_date}
-                onChange={(e) =>
-                  setRegisterForm((f) => ({ ...f, birth_date: e.target.value }))
-                }
+                onChange={(e) => setRegisterForm((f) => ({ ...f, birth_date: e.target.value }))}
                 className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
               />
             </label>
@@ -225,16 +210,13 @@ export default function AuthSplitCard({
                   required
                   minLength={8}
                   value={registerForm.password}
-                  onChange={(e) =>
-                    setRegisterForm((f) => ({ ...f, password: e.target.value }))
-                  }
+                  onChange={(e) => setRegisterForm((f) => ({ ...f, password: e.target.value }))}
                   placeholder="Minimal 8 karakter"
                   className="h-11 w-full rounded-xl border border-olive/30 bg-canvas pl-3.5 pr-11 text-sm focus:border-evergreen focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowRegPassword((v) => !v)}
-                  aria-label={showRegPassword ? "Sembunyikan password" : "Tampilkan password"}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-olive hover:text-evergreen"
                 >
                   {showRegPassword ? <IconEyeOff className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
@@ -250,16 +232,13 @@ export default function AuthSplitCard({
                   required
                   minLength={8}
                   value={registerForm.confirm_password}
-                  onChange={(e) =>
-                    setRegisterForm((f) => ({ ...f, confirm_password: e.target.value }))
-                  }
+                  onChange={(e) => setRegisterForm((f) => ({ ...f, confirm_password: e.target.value }))}
                   placeholder="Ulangi password"
                   className="h-11 w-full rounded-xl border border-olive/30 bg-canvas pl-3.5 pr-11 text-sm focus:border-evergreen focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((v) => !v)}
-                  aria-label={showConfirmPassword ? "Sembunyikan konfirmasi password" : "Tampilkan konfirmasi password"}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-olive hover:text-evergreen"
                 >
                   {showConfirmPassword ? <IconEyeOff className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
@@ -290,10 +269,7 @@ export default function AuthSplitCard({
 
         <p className="text-center text-sm text-carbon/75">
           Sudah punya akun?{" "}
-          <Link
-            href="/login"
-            className="font-bold text-evergreen underline decoration-gold decoration-2 underline-offset-4"
-          >
+          <Link href="/login" className="font-bold text-evergreen underline decoration-gold decoration-2 underline-offset-4">
             Login
           </Link>
         </p>
@@ -327,10 +303,8 @@ export default function AuthSplitCard({
               type="email"
               required
               value={loginForm.email}
-              onChange={(e) =>
-                setLoginForm((f) => ({ ...f, email: e.target.value }))
-              }
-              placeholder="john@email.com"
+              onChange={(e) => setLoginForm((f) => ({ ...f, email: e.target.value }))}
+              placeholder="john@gmail.com"
               className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
             />
           </label>
@@ -342,16 +316,13 @@ export default function AuthSplitCard({
                 type={showLoginPassword ? "text" : "password"}
                 required
                 value={loginForm.password}
-                onChange={(e) =>
-                  setLoginForm((f) => ({ ...f, password: e.target.value }))
-                }
+                onChange={(e) => setLoginForm((f) => ({ ...f, password: e.target.value }))}
                 placeholder="••••••••"
                 className="h-11 w-full rounded-xl border border-olive/30 bg-canvas pl-3.5 pr-11 text-sm focus:border-evergreen focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowLoginPassword((v) => !v)}
-                aria-label={showLoginPassword ? "Sembunyikan password" : "Tampilkan password"}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-olive hover:text-evergreen"
               >
                 {showLoginPassword ? <IconEyeOff className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
@@ -361,9 +332,7 @@ export default function AuthSplitCard({
 
           <div className="flex items-center gap-2 rounded-xl border border-olive/20 bg-cream-soft px-3.5 py-2.5 text-xs text-carbon/80">
             <IconLock className="h-4 w-4 shrink-0 text-evergreen" />
-            <span>
-              Sesi login tersimpan aman untuk berdonasi, bergabung tim, dan mengelola kampanye.
-            </span>
+            <span>Sesi login tersimpan aman untuk berdonasi, bergabung tim, dan mengelola kampanye.</span>
           </div>
 
           {error && (
@@ -388,10 +357,7 @@ export default function AuthSplitCard({
 
         <p className="text-center text-sm text-carbon/75">
           Belum punya akun?{" "}
-          <Link
-            href="/register"
-            className="font-bold text-evergreen underline decoration-gold decoration-2 underline-offset-4"
-          >
+          <Link href="/register" className="font-bold text-evergreen underline decoration-gold decoration-2 underline-offset-4">
             Register
           </Link>
         </p>

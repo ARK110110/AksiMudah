@@ -57,12 +57,27 @@ export const membershipsApi = {
 export const contributionsApi = {
   list: (campaignId, token) =>
     apiRequest(`/api/campaigns/${campaignId}/contributions`, { token }),
-  create: (campaignId, payload, token) =>
-    apiRequest(`/api/campaigns/${campaignId}/contributions`, {
+  create: (campaignId, payload, token) => {
+    if (payload?.file) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, val]) => {
+        if (key === "file" || val === undefined || val === null) return;
+        formData.append(key, String(val));
+      });
+      formData.append("image", payload.file);
+      return apiRequest(`/api/campaigns/${campaignId}/contributions`, {
+        method: "POST",
+        body: formData,
+        token,
+        isFormData: true,
+      });
+    }
+    return apiRequest(`/api/campaigns/${campaignId}/contributions`, {
       method: "POST",
       body: payload,
       token,
-    }),
+    });
+  },
   verify: (campaignId, contribId, token) =>
     apiRequest(`/api/campaigns/${campaignId}/contributions/${contribId}/verify`, {
       method: "PATCH",
@@ -72,6 +87,11 @@ export const contributionsApi = {
     apiRequest(`/api/payments/midtrans/contributions/${contribId}/sync`, {
       method: "POST",
       token,
+    }),
+  notifyMidtransWebhook: (payload) =>
+    apiRequest("/api/payments/midtrans/notification", {
+      method: "POST",
+      body: payload,
     }),
 };
 

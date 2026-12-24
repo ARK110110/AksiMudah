@@ -7,7 +7,7 @@ export default function ProfileSettingsForm({ user, token, onUpdated }) {
   const [form, setForm] = useState({
     full_name: user?.full_name || "",
     phone: user?.phone || "",
-    birth_date: user?.birth_date ? String(user.birth_date).slice(0, 10) : "",
+    avatar_url: user?.avatar_url || "",
   });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -19,7 +19,12 @@ export default function ProfileSettingsForm({ user, token, onUpdated }) {
     setMessage("");
     setError("");
     try {
-      const res = await authApi.updateMe(form, token);
+      const payload = {
+        full_name: form.full_name.trim(),
+        phone: form.phone.trim() || null,
+        avatar_url: form.avatar_url.trim() || null,
+      };
+      const res = await authApi.updateMe(payload, token);
       const nextUser = res?.user || res?.data || res;
       setMessage("Profil berhasil diperbarui.");
       onUpdated?.(nextUser);
@@ -63,11 +68,12 @@ export default function ProfileSettingsForm({ user, token, onUpdated }) {
           />
         </label>
         <label className="block text-xs font-semibold text-carbon">
-          Tanggal Lahir
+          Avatar URL
           <input
-            type="date"
-            value={form.birth_date}
-            onChange={(e) => setForm((f) => ({ ...f, birth_date: e.target.value }))}
+            type="url"
+            value={form.avatar_url}
+            onChange={(e) => setForm((f) => ({ ...f, avatar_url: e.target.value }))}
+            placeholder="https://..."
             className="mt-1 h-10 w-full rounded-xl border border-olive/30 bg-canvas px-3 text-sm"
           />
         </label>

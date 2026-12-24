@@ -1,98 +1,114 @@
+export const MIN_USER_AGE = 13;
+export const CAMPAIGN_CAP_UNDER_18 = 2_000_000;
+export const CAMPAIGN_CAP_18_PLUS = 50_000_000;
+
+export function getCampaignTargetCap(age) {
+  const numericAge = Number(age);
+  if (Number.isNaN(numericAge)) return CAMPAIGN_CAP_UNDER_18;
+  return numericAge < 18 ? CAMPAIGN_CAP_UNDER_18 : CAMPAIGN_CAP_18_PLUS;
+}
+
 export function computeNeedsMentoring(age, targetAmount) {
-  if (typeof age !== "number" || Number.isNaN(age)) return false;
-  const target = Number(targetAmount || 0);
-  if (age < 17 && target > 2_000_000) return true;
-  if (age >= 17 && target > 50_000_000) return true;
-  return false;
+  const numericTarget = Number(targetAmount || 0);
+  if (typeof age !== "number" || Number.isNaN(age)) return true;
+  return numericTarget > getCampaignTargetCap(age);
+}
+
+export const REVERSED_PAYMENT_LABELS = Object.freeze({
+  refund: "Dana dikembalikan",
+  partial_refund: "Dikembalikan sebagian",
+  chargeback: "Chargeback",
+  partial_chargeback: "Chargeback sebagian",
+});
+
+export function isPaymentReversed(contribution) {
+  return Object.hasOwn(REVERSED_PAYMENT_LABELS, contribution?.payment_status ?? "");
 }
 
 export function canViewGroupLink(campaign, viewer, memberships = []) {
   if (!campaign || !viewer || viewer.role === "guest") return false;
-  if (campaign.group_link) return true;
   if (viewer.role === "admin") return true;
-  if (viewer.userId && viewer.userId === campaign.leader_id) return true;
-  const matching = memberships.find(
-    (m) => m.campaign_id === campaign.id && m.user_id === viewer.userId
+  if (viewer.userId && Number(viewer.userId) === Number(campaign.leader_id)) return true;
+  return memberships.some(
+    (m) =>
+      Number(m.campaign_id) === Number(campaign.id) &&
+      Number(m.user_id) === Number(viewer.userId) &&
+      m.status === "approved"
   );
-  if (matching) return matching.status === "approved";
-  return campaign.membership_status === "approved";
 }
 
 export function canEditCampaign(campaign, viewer) {
-  if (!campaign || !viewer) return false;
-  return Boolean(viewer.userId && viewer.userId === campaign.leader_id);
+  if (!campaign || !viewer || viewer.role === "guest") return false;
+  if (viewer.role === "admin") return true;
+  return Boolean(viewer.userId && Number(viewer.userId) === Number(campaign.leader_id));
 }
 
 export function canCompleteCampaign(campaign, viewer) {
-  if (!campaign || !viewer) return false;
-  if (campaign.status !== "active") return false;
-  return viewer.role === "admin" || viewer.userId === campaign.leader_id;
-}
-
-export function filterVisibleContributions(contributions, campaign, viewer) {
-  if (!Array.isArray(contributions)) return [];
-  const isPrivileged =
-    viewer?.role === "admin" ||
-    (viewer?.userId && campaign && viewer.userId === campaign.leader_id);
-  if (isPrivileged) return contributions;
-  return contributions.filter(
-    (item) =>
-      item.verified === true ||
-      item.status === "verified" ||
-      item.payment_status === "verified"
-  );
-}
-
-export function canContributeToCampaign(campaign, viewer, memberships = []) {
   if (!campaign || !viewer || viewer.role === "guest") return false;
   if (campaign.status !== "active") return false;
-  if (viewer.role === "admin" || viewer.userId === campaign.leader_id) return true;
-  const matching = memberships.find(
-    (m) => m.campaign_id === campaign.id && m.user_id === viewer.userId
-  );
-  return matching?.status === "approved" || campaign.membership_status === "approved";
+  if (viewer.role === "admin") return true;
+  return Boolean(viewer.userId && Number(viewer.userId) === Number(campaign.leader_id));
 }
 
 export function canUploadProof(campaign, viewer, memberships = []) {
   if (!campaign || !viewer || viewer.role === "guest") return false;
-  if (viewer.role === "admin" || viewer.userId === campaign.leader_id) return true;
-  const matching = memberships.find(
-    (m) => m.campaign_id === campaign.id && m.user_id === viewer.userId
+  if (viewer.role === "admin") return true;
+  if (viewer.userId && Number(viewer.userId) === Number(campaign.leader_id)) return true;
+  return memberships.some(
+    (m) =>
+      Number(m.campaign_id) === Number(campaign.id) &&
+      Number(m.user_id) === Number(viewer.userId) &&
+      m.status === "approved"
   );
-  return matching?.status === "approved" || campaign.membership_status === "approved";
+}
+
+export function canVerifyProof(campaign, viewer) {
+  if (!campaign || !viewer || viewer.role === "guest") return false;
+  if (viewer.role === "admin") return true;
+  return Boolean(viewer.userId && Number(viewer.userId) === Number(campaign.leader_id));
 }
 
 export function canDeleteProof(proof, campaign, viewer) {
   if (!proof || !viewer || viewer.role === "guest") return false;
   if (viewer.role === "admin") return true;
-  if (campaign && viewer.userId === campaign.leader_id) return true;
-  return viewer.userId === (proof.uploader_id ?? proof.uploaded_by);
+  const uploaderId = proof.uploader_id ?? proof.uploaded_by;
+  const isUploader = Boolean(viewer.userId && Number(uploaderId) === Number(viewer.userId));
+  const isOwner = Boolean(
+    campaign && viewer.userId && Number(campaign.leader_id) === Number(viewer.userId)
+  );
+  return isUploader || isOwner;
 }
 
-export function hasActiveQualification(qualifications, userId) {
-  if (!userId || !Array.isArray(qualifications)) return false;
-  return qualifications.some(
-    (q) => q.user_id === userId && (q.status === "pending" || q.status === "interview")
+export function filterVisibleContributions(contributions = [], campaign, viewer) {
+  const isPrivileged = Boolean(
+    viewer &&
+      (viewer.role === "admin" ||
+        (campaign && viewer.userId && Number(viewer.userId) === Number(campaign.leader_id)))
+  );
+  if (isPrivileged) return contributions;
+  return contributions.filter(
+    (c) => c.status === "verified" || c.payment_status === "verified" || Boolean(c.verified)
   );
 }
 
-export function mapReviewDecisionToStatus(decision, currentStatus) {
-  if (decision === "approved") return "active";
-  if (decision === "needs_revision") return "needs_revision";
-  if (decision === "rejected") return "rejected";
-  return currentStatus;
-}
-
-const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp"];
-const MAX_BYTES = 5 * 1024 * 1024;
-
 export function validateProofFile(file) {
-  if (!file) return "Pilih file gambar bukti penyaluran.";
-  if (!ALLOWED_MIME.includes(file.type)) {
-    return "Format file harus JPG, JPEG, PNG, atau WEBP.";
+  if (!file) return "File gambar wajib dipilih.";
+  const allowed = ["image/jpeg", "image/png", "image/webp"];
+  if (!allowed.includes(file.type)) {
+    return "Format file harus JPG, PNG, atau WEBP.";
   }
-  if (file.size > MAX_BYTES) {
+  const maxBytes = 5 * 1024 * 1024;
+  if (file.size > maxBytes) {
     return "Ukuran file maksimal 5 MB.";
   }
-  return null;
+  return "";
+}
+
+export function hasActiveQualification(qualifications = [], userId) {
+  if (!userId) return false;
+  return qualifications.some(
+    (q) =>
+      Number(q.user_id) === Number(userId) &&
+      (q.status === "pending" || q.status === "interview")
+  );
 }

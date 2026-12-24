@@ -11,10 +11,12 @@ import {
 } from "../../src/components/Icons";
 import {
   CAMPAIGN_STATUS_LABELS,
+  GUARANTOR_RELATION_LABELS,
   QUALIFICATION_STATUS_LABELS,
 } from "../../src/services/contracts";
 import {
   calcProgressPercent,
+  computeAutoInterviewWIB,
   formatDateTimeWIB,
   formatRupiah,
   formatRupiahCompact,
@@ -40,30 +42,42 @@ export default function DashboardWorkspace({
   const [reviewingId, setReviewingId] = useState(null);
   const [reviewNote, setReviewNote] = useState("");
 
+  const [qualReviewDrafts, setQualReviewDrafts] = useState({});
+
   const isAdmin = viewer?.role === "admin";
   const activeCount = campaigns.filter((c) => c.status === "active").length;
-  const pendingCount = campaigns.filter(
-    (c) => c.status === "pending_approval"
-  ).length;
+  const pendingCount = campaigns.filter((c) => c.status === "pending_approval").length;
   const completedCount = campaigns.filter((c) => c.status === "completed").length;
-  const revisionCount = campaigns.filter(
-    (c) => c.status === "needs_revision"
-  ).length;
+  const revisionCount = campaigns.filter((c) => c.status === "needs_revision").length;
   const mentoredCount = campaigns.filter((c) => c.needs_mentoring).length;
 
   const totalVerified = campaigns.reduce(
     (sum, c) => sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
     0
   );
-  const totalTarget = campaigns.reduce(
-    (sum, c) => sum + Number(c.target_amount || 0),
-    0
-  );
+  const totalTarget = campaigns.reduce((sum, c) => sum + Number(c.target_amount || 0), 0);
   const overallPct = calcProgressPercent(totalVerified, totalTarget);
 
   const filteredQuals = qualifications.filter((q) =>
     qualFilter === "all" ? true : q.status === qualFilter
   );
+
+  function getQualDraft(q) {
+    return (
+      qualReviewDrafts[q.id] || {
+        guarantor_confirmed: Boolean(q.guarantor_confirmed),
+        guarantor_note: q.guarantor_note || "",
+        verification_note: q.verification_note || "",
+      }
+    );
+  }
+
+  function updateQualDraft(id, patch) {
+    setQualReviewDrafts((prev) => ({
+      ...prev,
+      [id]: { ...getQualDraft({ id }), ...prev[id], ...patch },
+    }));
+  }
 
   async function handleCategorySubmit(e) {
     e.preventDefault();
@@ -73,9 +87,7 @@ export default function DashboardWorkspace({
       setCatError("Nama kategori minimal 2 karakter.");
       return;
     }
-    const exists = categories.some(
-      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
-    );
+    const exists = categories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase());
     if (exists) {
       setCatError("Nama kategori sudah terdaftar.");
       return;
@@ -92,9 +104,7 @@ export default function DashboardWorkspace({
     setCatError("");
     const used = campaigns.some((c) => c.category_id === cat.id);
     if (used) {
-      setCatError(
-        `Kategori "${cat.name}" masih digunakan oleh kampanye.`
-      );
+      setCatError(`Kategori "${cat.name}" masih digunakan oleh kampanye.`);
       return;
     }
     try {
@@ -117,11 +127,9 @@ export default function DashboardWorkspace({
     <section className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-extrabold text-evergreen">
-            Dashboard
-          </h2>
+          <h2 className="text-3xl font-extrabold text-evergreen">Dashboard</h2>
           <p className="mt-2 max-w-xl text-base text-carbon/80">
-            Kelola kampanye, moderasi pengajuan, dan kategori dari satu tempat.
+            Kelola kampanye, moderasi pengajuan, kualifikasi leader, dan kategori.
           </p>
         </div>
 
@@ -130,10 +138,7 @@ export default function DashboardWorkspace({
             { id: "campaigns", label: `Kampanye (${campaigns.length})` },
             ...(isAdmin
               ? [
-                  {
-                    id: "qualifications",
-                    label: `Kualifikasi (${qualifications.length})`,
-                  },
+                  { id: "qualifications", label: `Kualifikasi (${qualifications.length})` },
                   { id: "categories", label: `Kategori (${categories.length})` },
                 ]
               : []),
@@ -158,9 +163,7 @@ export default function DashboardWorkspace({
         <div className="flex flex-col justify-between rounded-3xl bg-evergreen p-6 text-surface shadow-md lg:col-span-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-cream/80">
-                Total Dana Terverifikasi
-              </p>
+              <p className="text-sm font-medium text-cream/80">Total Dana Terverifikasi</p>
               <p className="mt-2 text-3xl font-extrabold text-surface tabular-num sm:text-4xl">
                 {formatRupiah(totalVerified)}
               </p>
@@ -175,9 +178,7 @@ export default function DashboardWorkspace({
               <span className="inline-flex items-center gap-1 rounded-full bg-cream/15 px-3 py-1 text-xs font-bold text-gold">
                 {overallPct}% dari {formatRupiahCompact(totalTarget)}
               </span>
-              <p className="mt-2 text-xs text-cream/70">
-                Transaksi berstatus terverifikasi
-              </p>
+              <p className="mt-2 text-xs text-cream/70">Transaksi berstatus terverifikasi</p>
             </div>
             <div className="flex h-14 items-end gap-2" aria-hidden="true">
               {miniBars.map((h, i) => (
@@ -202,31 +203,21 @@ export default function DashboardWorkspace({
               </span>
             </div>
             <div className="mt-6">
-              <p className="text-4xl font-extrabold text-evergreen tabular-num">
-                {activeCount}
-              </p>
-              <p className="mt-1 text-xs text-olive">
-                {completedCount} selesai tersalurkan
-              </p>
+              <p className="text-4xl font-extrabold text-evergreen tabular-num">{activeCount}</p>
+              <p className="mt-1 text-xs text-olive">{completedCount} selesai tersalurkan</p>
             </div>
           </div>
 
           <div className="flex flex-col justify-between rounded-3xl border border-olive/25 bg-cream p-6">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-evergreen">
-                Menunggu Review
-              </p>
+              <p className="text-sm font-semibold text-evergreen">Menunggu Review</p>
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-evergreen">
                 <IconAward className="h-4 w-4" />
               </span>
             </div>
             <div className="mt-6">
-              <p className="text-4xl font-extrabold text-evergreen tabular-num">
-                {pendingCount}
-              </p>
-              <p className="mt-1 text-xs text-carbon/75">
-                {revisionCount} perlu revisi
-              </p>
+              <p className="text-4xl font-extrabold text-evergreen tabular-num">{pendingCount}</p>
+              <p className="mt-1 text-xs text-carbon/75">{revisionCount} perlu revisi</p>
             </div>
           </div>
 
@@ -238,20 +229,14 @@ export default function DashboardWorkspace({
               </span>
             </div>
             <div className="mt-4">
-              <p className="text-4xl font-extrabold text-evergreen tabular-num">
-                {mentoredCount}
-              </p>
-              <p className="mt-1 text-xs text-olive">
-                Kampanye didampingi
-              </p>
+              <p className="text-4xl font-extrabold text-evergreen tabular-num">{mentoredCount}</p>
+              <p className="mt-1 text-xs text-olive">Kampanye didampingi</p>
             </div>
           </div>
 
           <div className="rounded-3xl border border-olive/25 bg-surface p-6 sm:col-span-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-evergreen">
-                Distribusi Kampanye
-              </p>
+              <p className="text-sm font-bold text-evergreen">Distribusi Kampanye</p>
               <div className="flex flex-wrap gap-4 text-xs font-semibold text-carbon/80">
                 {pipelineStats.map((s) => (
                   <span key={s.label} className="inline-flex items-center gap-1.5">
@@ -263,16 +248,9 @@ export default function DashboardWorkspace({
             </div>
             <div className="mt-4 flex h-4 w-full overflow-hidden rounded-full bg-canvas">
               {pipelineStats.map((s) => {
-                const width =
-                  campaigns.length > 0 ? (s.count / campaigns.length) * 100 : 0;
+                const width = campaigns.length > 0 ? (s.count / campaigns.length) * 100 : 0;
                 if (width <= 0) return null;
-                return (
-                  <div
-                    key={s.label}
-                    className={`${s.color} transition-all`}
-                    style={{ width: `${width}%` }}
-                  />
-                );
+                return <div key={s.label} className={`${s.color} transition-all`} style={{ width: `${width}%` }} />;
               })}
             </div>
           </div>
@@ -282,12 +260,8 @@ export default function DashboardWorkspace({
       {subTab === "campaigns" && (
         <div className="rounded-3xl border border-olive/25 bg-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h3 className="text-xl font-bold text-evergreen">
-              Antrean &amp; Moderasi Kampanye
-            </h3>
-            <span className="text-sm text-olive">
-              Klik judul untuk membuka detail, bukti, dan anggota
-            </span>
+            <h3 className="text-xl font-bold text-evergreen">Antrean &amp; Moderasi Kampanye</h3>
+            <span className="text-sm text-olive">Klik judul untuk membuka detail, bukti, dan anggota</span>
           </div>
 
           <div className="mt-6 overflow-x-auto">
@@ -308,10 +282,7 @@ export default function DashboardWorkspace({
                     c.target_amount
                   );
                   return (
-                    <tr
-                      key={c.id}
-                      className="border-b border-olive/15 last:border-b-0"
-                    >
+                    <tr key={c.id} className="border-b border-olive/15 last:border-b-0">
                       <td className="py-4 pr-4">
                         <button
                           type="button"
@@ -326,15 +297,10 @@ export default function DashboardWorkspace({
                       </td>
                       <td className="py-4 pr-4">
                         <p className="text-sm font-bold text-evergreen tabular-num">
-                          {formatRupiahCompact(
-                            c.live_collected_amount ?? c.collected_amount
-                          )}
+                          {formatRupiahCompact(c.live_collected_amount ?? c.collected_amount)}
                         </p>
                         <div className="mt-1 h-2 w-24 overflow-hidden rounded-full bg-cream">
-                          <div
-                            className="h-full bg-evergreen"
-                            style={{ width: `${pct}%` }}
-                          />
+                          <div className="h-full bg-evergreen" style={{ width: `${pct}%` }} />
                         </div>
                       </td>
                       <td className="py-4 pr-4">
@@ -434,9 +400,7 @@ export default function DashboardWorkspace({
       {subTab === "qualifications" && isAdmin && (
         <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h3 className="text-xl font-bold text-evergreen">
-              Pengajuan Kualifikasi Leader
-            </h3>
+            <h3 className="text-xl font-bold text-evergreen">Pengajuan Kualifikasi Leader</h3>
             <select
               value={qualFilter}
               onChange={(e) => setQualFilter(e.target.value)}
@@ -451,71 +415,122 @@ export default function DashboardWorkspace({
           </div>
 
           <div className="space-y-4">
-            {filteredQuals.map((q) => (
-              <div
-                key={q.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-olive/20 bg-canvas p-6 lg:flex-row lg:items-center"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-bold text-evergreen">
-                      {q.applicant_name}
-                    </span>
-                    <span className="rounded-full bg-surface px-3 py-0.5 text-xs font-bold text-olive">
-                      {q.age_tier || "<17"}
-                    </span>
-                    <span
-                      className={`rounded-full px-3 py-0.5 text-xs font-bold ${
-                        q.status === "approved"
-                          ? "bg-evergreen text-surface"
-                          : "bg-cream text-evergreen"
-                      }`}
-                    >
-                      {QUALIFICATION_STATUS_LABELS[q.status] || q.status}
-                    </span>
-                  </div>
-                  <p className="text-sm text-olive">{q.applicant_email}</p>
-                  <p className="text-base text-carbon">
-                    <strong>Motivasi:</strong> {q.motivation_reason}
-                  </p>
-                  <p className="text-sm text-carbon/80">
-                    <strong>Tanggung jawab:</strong> {q.responsibility_answers}
-                  </p>
-                  {q.interview_date && (
-                    <p className="text-sm font-bold text-evergreen">
-                      Jadwal Wawancara: {formatDateTimeWIB(q.interview_date)}
+            {filteredQuals.map((q) => {
+              const draft = getQualDraft(q);
+              return (
+                <div
+                  key={q.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-olive/20 bg-canvas p-6 lg:flex-row lg:items-start"
+                >
+                  <div className="space-y-2 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-lg font-bold text-evergreen">{q.applicant_name}</span>
+                      <span className="rounded-full bg-surface px-3 py-0.5 text-xs font-bold text-olive">
+                        {q.age_tier || "<18"}
+                      </span>
+                      <span
+                        className={`rounded-full px-3 py-0.5 text-xs font-bold ${
+                          q.status === "approved"
+                            ? "bg-evergreen text-surface"
+                            : "bg-cream text-evergreen"
+                        }`}
+                      >
+                        {QUALIFICATION_STATUS_LABELS[q.status] || q.status}
+                      </span>
+                    </div>
+                    <p className="text-sm text-olive">{q.applicant_email}</p>
+                    <p className="text-base text-carbon">
+                      <strong>Motivasi:</strong> {q.motivation_reason}
                     </p>
+                    <p className="text-sm text-carbon/80">
+                      <strong>Tanggung jawab:</strong> {q.responsibility_answers}
+                    </p>
+
+                    {q.guarantor_name && (
+                      <div className="rounded-xl border border-olive/20 bg-surface p-3 text-xs text-carbon space-y-1">
+                        <p className="font-bold text-evergreen">
+                          Penjamin: {q.guarantor_name} (
+                          {GUARANTOR_RELATION_LABELS[q.guarantor_relation] || q.guarantor_relation} ·{" "}
+                          {q.guarantor_phone})
+                        </p>
+                        {q.status !== "approved" && q.status !== "rejected" && (
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            <label className="inline-flex items-center gap-1.5 font-semibold">
+                              <input
+                                type="checkbox"
+                                checked={draft.guarantor_confirmed}
+                                onChange={(e) =>
+                                  updateQualDraft(q.id, { guarantor_confirmed: e.target.checked })
+                                }
+                              />
+                              Konfirmasi Penjamin
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.guarantor_note}
+                              onChange={(e) =>
+                                updateQualDraft(q.id, { guarantor_note: e.target.value })
+                              }
+                              placeholder="Catatan konfirmasi penjamin..."
+                              className="h-8 flex-1 min-w-[200px] rounded-lg border border-olive/30 bg-canvas px-2.5 text-xs"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {q.interview_date && (
+                      <p className="text-sm font-bold text-evergreen">
+                        Jadwal Wawancara: {formatDateTimeWIB(q.interview_date)}
+                      </p>
+                    )}
+                  </div>
+
+                  {q.status !== "approved" && q.status !== "rejected" && (
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onReviewQualification(q.id, "interview", {
+                            interview_date: q.interview_date || computeAutoInterviewWIB(),
+                            guarantor_confirmed: draft.guarantor_confirmed,
+                            guarantor_note: draft.guarantor_note.trim() || null,
+                          })
+                        }
+                        className="h-10 rounded-full border-2 border-evergreen px-4 text-sm font-bold text-evergreen hover:bg-surface"
+                      >
+                        Jadwalkan (+2 Hari WIB)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onReviewQualification(q.id, "rejected", {
+                            guarantor_confirmed: draft.guarantor_confirmed,
+                            guarantor_note: draft.guarantor_note.trim() || null,
+                          })
+                        }
+                        className="h-10 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
+                      >
+                        Tolak
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onReviewQualification(q.id, "approved", {
+                            guarantor_confirmed: draft.guarantor_confirmed,
+                            guarantor_note: draft.guarantor_note.trim() || null,
+                          })
+                        }
+                        className="inline-flex h-10 items-center gap-1 rounded-full bg-gold px-4 text-sm font-bold text-carbon hover:bg-gold-hover"
+                      >
+                        <IconCheck className="h-4 w-4" />
+                        Setujui Leader
+                      </button>
+                    </div>
                   )}
                 </div>
-
-                {q.status !== "approved" && q.status !== "rejected" && (
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onReviewQualification(q.id, "interview")}
-                      className="h-10 rounded-full border-2 border-evergreen px-4 text-sm font-bold text-evergreen hover:bg-surface"
-                    >
-                      Jadwalkan Wawancara
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onReviewQualification(q.id, "rejected")}
-                      className="h-10 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
-                    >
-                      Tolak
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onReviewQualification(q.id, "approved")}
-                      className="inline-flex h-10 items-center gap-1 rounded-full bg-gold px-4 text-sm font-bold text-carbon hover:bg-gold-hover"
-                    >
-                      <IconCheck className="h-4 w-4" />
-                      Setujui Leader
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -523,9 +538,7 @@ export default function DashboardWorkspace({
       {subTab === "categories" && isAdmin && (
         <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-6">
           <div>
-            <h3 className="text-xl font-bold text-evergreen">
-              Manajemen Kategori
-            </h3>
+            <h3 className="text-xl font-bold text-evergreen">Manajemen Kategori</h3>
             <p className="mt-1 text-base text-olive">
               Kategori terurut alfabetis. Kategori yang masih dipakai kampanye tidak dapat dihapus.
             </p>
@@ -559,21 +572,15 @@ export default function DashboardWorkspace({
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((cat) => {
-              const usageCount = campaigns.filter(
-                (c) => c.category_id === cat.id
-              ).length;
+              const usageCount = campaigns.filter((c) => c.category_id === cat.id).length;
               return (
                 <div
                   key={cat.id}
                   className="flex items-center justify-between gap-4 rounded-2xl border border-olive/25 bg-canvas p-4"
                 >
                   <div>
-                    <p className="text-base font-bold text-evergreen">
-                      {cat.name}
-                    </p>
-                    <p className="text-xs text-olive">
-                      {usageCount} kampanye terkait
-                    </p>
+                    <p className="text-base font-bold text-evergreen">{cat.name}</p>
+                    <p className="text-xs text-olive">{usageCount} kampanye terkait</p>
                   </div>
                   <button
                     type="button"

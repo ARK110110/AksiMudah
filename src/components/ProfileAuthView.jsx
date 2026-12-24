@@ -227,16 +227,16 @@ export default function ProfileAuthView({
 
             <div className="rounded-2xl border border-olive/20 bg-cream/60 p-4">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-olive">
-                <IconLock className="h-3.5 w-3.5" /> Tanggal Lahir &amp; Tier Usia
+                <IconLock className="h-3.5 w-3.5" /> Tanggal Lahir
               </p>
               <p className="mt-1 text-base font-extrabold text-evergreen">
-                {viewer.birth_date || "-"} ({viewer.age ?? "-"} thn · {viewer.age_tier || "-"})
+                {viewer.birth_date || "-"}
               </p>
             </div>
 
             <div className="rounded-2xl border border-olive/20 bg-cream/60 p-4">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-olive">
-                <IconShieldCheck className="h-3.5 w-3.5" /> Peran Akun
+                <IconShieldCheck className="h-3.5 w-3.5" /> Role
               </p>
               <p className="mt-1 text-base font-extrabold text-evergreen">{viewer.role}</p>
             </div>
@@ -349,7 +349,7 @@ export default function ProfileAuthView({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@email.com"
+              placeholder="john@gmail.com"
               className="mt-1.5 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
             />
           </div>

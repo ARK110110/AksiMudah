@@ -12,7 +12,7 @@ import {
 } from "../../src/components/Icons";
 import { CONTRIBUTION_TYPES, CONTRIBUTION_TYPE_LABELS } from "../../src/services/contracts";
 import { calcProgressPercent, formatRupiah } from "../../src/utils/format";
-import { validateProofFile } from "../../src/utils/guards";
+import { REVERSED_PAYMENT_LABELS } from "../../src/utils/guards";
 
 const PRESET_AMOUNTS = [25000, 50000, 100000, 250000];
 
@@ -40,7 +40,10 @@ export default function FastDonateWizard({
   const [donorEmail, setDonorEmail] = useState(
     viewer?.role !== "guest" ? viewer?.email || "" : ""
   );
-  const [proofFile, setProofFile] = useState(null);
+  const [donorPhone, setDonorPhone] = useState(
+    viewer?.role !== "guest" ? viewer?.phone || "" : ""
+  );
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -84,19 +87,22 @@ export default function FastDonateWizard({
       setError("Tuliskan deskripsi barang, keahlian, atau tenaga yang ingin diberikan.");
       return;
     }
-    if (proofFile) {
-      const fileErr = validateProofFile(proofFile);
-      if (fileErr) {
-        setError(fileErr);
-        return;
-      }
-    }
     setStep(3);
   }
 
   async function handleConfirm() {
     if (!campaign) return;
     setError("");
+
+    const name = donorName.trim();
+    if (!isAnonymous && name.length === 1) {
+      setError("Nama donatur minimal 2 karakter.");
+      return;
+    }
+    if (donorPhone.trim().length > 20) {
+      setError("Nomor HP maksimal 20 karakter.");
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -107,8 +113,10 @@ export default function FastDonateWizard({
           mode: "money",
           campaignId: campaign.id,
           amount: numeric,
-          donorName: donorName.trim() || viewer?.full_name || "Donatur",
+          donorName: isAnonymous ? "Anonim" : donorName.trim() || viewer?.full_name || "Donatur",
           donorEmail: donorEmail.trim() || viewer?.email || "",
+          donorPhone: donorPhone.trim() || null,
+          isAnonymous,
           notes: notes.trim() || "Donasi melalui Donasi Cepat",
           payment_status: "pending",
         });
@@ -130,25 +138,29 @@ export default function FastDonateWizard({
           campaignId: campaign.id,
           type: nonCashType,
           amount: 1,
-          donorName: donorName.trim() || viewer?.full_name || "Relawan",
+          donorName: isAnonymous ? "Anonim" : donorName.trim() || viewer?.full_name || "Relawan",
+          donorPhone: donorPhone.trim() || null,
+          isAnonymous,
           notes: notes.trim(),
           status: "pledged",
-          proofFileName: proofFile?.name || null,
         });
         const contrib = res?.contribution;
         setReceipt({
           contributionId: contrib?.id || null,
           refId: `AKM-${campaign.id}-${contrib?.id || String(Date.now()).slice(-4)}`,
           campaignTitle: campaign.title,
-          label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} â€” ${notes.trim()}`,
+          label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} — ${notes.trim()}`,
           statusText: contrib?.status || "Tercatat sebagai rencana kontribusi",
           snapUrl: null,
         });
       }
       setStep(4);
     } catch (err) {
+      const details = Object.entries(err?.fieldErrors || {})
+        .map(([field, messages]) => `${field}: ${[].concat(messages).join(", ")}`)
+        .join("; ");
       setError(
-        err?.message ||
+        (details ? `${err.message} (${details})` : err?.message) ||
           "Gagal mengirim kontribusi. Pastikan Anda sudah masuk dan terdaftar sebagai anggota tim yang disetujui."
       );
     } finally {
@@ -169,7 +181,9 @@ export default function FastDonateWizard({
                 statusText:
                   updated.status === "verified"
                     ? "Terverifikasi (Lunas)"
-                    : updated.payment_status || prev.statusText,
+                    : REVERSED_PAYMENT_LABELS[updated.payment_status] ||
+                      updated.payment_status ||
+                      prev.statusText,
               }
             : prev
         );
@@ -207,7 +221,7 @@ export default function FastDonateWizard({
             </h2>
             {step < 4 && (
               <p className="mt-1 text-base text-olive">
-                Langkah {step} dari 3 â€” selesai dalam hitungan detik.
+                Langkah {step} dari 3 — selesai dalam hitungan detik.
               </p>
             )}
           </div>
@@ -251,9 +265,7 @@ export default function FastDonateWizard({
                   >
                     {done ? <IconCheck className="h-3.5 w-3.5" /> : s.num}
                   </span>
-                  <span className="truncate text-xs font-bold sm:text-sm">
-                    {s.label}
-                  </span>
+                  <span className="truncate text-xs font-bold sm:text-sm">{s.label}</span>
                 </button>
               );
             })}
@@ -290,13 +302,11 @@ export default function FastDonateWizard({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-bold text-evergreen">
-                        {c.title}
-                      </p>
+                      <p className="truncate text-base font-bold text-evergreen">{c.title}</p>
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-olive">
                         <IconMapPin className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">
-                          {c.location} Â· {pct}% terkumpul
+                          {c.location} · {pct}% terkumpul
                         </span>
                       </p>
                     </div>
@@ -354,9 +364,7 @@ export default function FastDonateWizard({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-olive">Kampanye dipilih</p>
-                <p className="truncate text-base font-bold text-evergreen">
-                  {campaign.title}
-                </p>
+                <p className="truncate text-base font-bold text-evergreen">{campaign.title}</p>
               </div>
               <button
                 type="button"
@@ -375,9 +383,7 @@ export default function FastDonateWizard({
                   setError("");
                 }}
                 className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${
-                  mode === "money"
-                    ? "bg-evergreen text-surface shadow-sm"
-                    : "text-carbon hover:bg-cream"
+                  mode === "money" ? "bg-evergreen text-surface shadow-sm" : "text-carbon hover:bg-cream"
                 }`}
               >
                 <IconWallet className="h-4 w-4" />
@@ -387,7 +393,7 @@ export default function FastDonateWizard({
                 type="button"
                 onClick={() => {
                   if (!viewer || viewer.role === "guest") {
-                    setError("Login diperlukan untuk mendonasikan barang, makanan, keahlian, atau tenaga.");
+                    setError("Login diperlukan untuk mendonasikan barang, keahlian, atau tenaga.");
                     return;
                   }
                   setMode("non_cash");
@@ -427,10 +433,7 @@ export default function FastDonateWizard({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="fast-donate-amount"
-                    className="block text-sm font-bold text-evergreen"
-                  >
+                  <label htmlFor="fast-donate-amount" className="block text-sm font-bold text-evergreen">
                     Nominal Lain (Rp)
                   </label>
                   <input
@@ -444,10 +447,7 @@ export default function FastDonateWizard({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="fast-donate-note"
-                    className="block text-sm font-bold text-evergreen"
-                  >
+                  <label htmlFor="fast-donate-note" className="block text-sm font-bold text-evergreen">
                     Pesan Dukungan (Opsional)
                   </label>
                   <input
@@ -466,10 +466,7 @@ export default function FastDonateWizard({
                   Kontribusi barang, keahlian, atau tenaga hanya tersedia setelah pengajuan bergabung tim Anda disetujui leader kampanye.
                 </p>
                 <div>
-                  <label
-                    htmlFor="fast-noncash-type"
-                    className="block text-sm font-bold text-evergreen"
-                  >
+                  <label htmlFor="fast-noncash-type" className="block text-sm font-bold text-evergreen">
                     Jenis Bantuan
                   </label>
                   <select
@@ -485,35 +482,17 @@ export default function FastDonateWizard({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="fast-noncash-notes"
-                    className="block text-sm font-bold text-evergreen"
-                  >
+                  <label htmlFor="fast-noncash-notes" className="block text-sm font-bold text-evergreen">
                     Rincian Bantuan
                   </label>
                   <textarea
                     id="fast-noncash-notes"
+                    maxLength={1000}
                     rows={3}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Contoh: 10 paket buku tulis dan alat tulis."
                     className="mt-2 w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base text-carbon focus:border-evergreen focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="fast-noncash-file"
-                    className="block text-sm font-bold text-evergreen"
-                  >
-                    Foto Lampiran (Opsional, maks. 5 MB)
-                  </label>
-                  <input
-                    id="fast-noncash-file"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => setProofFile(e.target.files?.[0] || null)}
-                    className="mt-2 block w-full rounded-2xl border border-dashed border-olive/45 bg-canvas p-4 text-sm text-carbon"
                   />
                 </div>
               </div>
@@ -550,51 +529,67 @@ export default function FastDonateWizard({
             <div className="space-y-4 rounded-2xl border border-olive/25 bg-cream/60 p-6">
               <div className="flex justify-between gap-4 border-b border-olive/20 pb-3">
                 <span className="text-sm text-olive">Kampanye</span>
-                <span className="text-right text-base font-bold text-evergreen">
-                  {campaign.title}
-                </span>
+                <span className="text-right text-base font-bold text-evergreen">{campaign.title}</span>
               </div>
               <div className="flex justify-between gap-4 border-b border-olive/20 pb-3">
                 <span className="text-sm text-olive">Jenis</span>
                 <span className="text-base font-bold text-carbon">
-                  {mode === "money"
-                    ? "Donasi Uang"
-                    : CONTRIBUTION_TYPE_LABELS[nonCashType]}
+                  {mode === "money" ? "Donasi Uang" : CONTRIBUTION_TYPE_LABELS[nonCashType]}
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-sm text-olive">
-                  {mode === "money" ? "Nominal" : "Rincian"}
-                </span>
+                <span className="text-sm text-olive">{mode === "money" ? "Nominal" : "Rincian"}</span>
                 <span className="text-right text-xl font-extrabold text-evergreen tabular-num">
                   {mode === "money" ? formatRupiah(amount) : notes}
                 </span>
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="fast-donor-name"
-                className="block text-sm font-bold text-evergreen"
-              >
-                Nama Donatur (Opsional)
-              </label>
-              <input
-                id="fast-donor-name"
-                type="text"
-                value={donorName}
-                onChange={(e) => setDonorName(e.target.value)}
-                placeholder="Tulis nama Anda atau biarkan kosong untuk anonim"
-                className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="fast-donor-name" className="block text-sm font-bold text-evergreen">
+                  Nama Donatur (Opsional)
+                </label>
+                <input
+                  id="fast-donor-name"
+                  maxLength={120}
+                  type="text"
+                  disabled={isAnonymous}
+                  value={isAnonymous ? "Anonim" : donorName}
+                  onChange={(e) => setDonorName(e.target.value)}
+                  placeholder="Tulis nama Anda"
+                  className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon disabled:opacity-60 focus:border-evergreen focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="fast-donor-phone" className="block text-sm font-bold text-evergreen">
+                  No. HP / WhatsApp (Opsional)
+                </label>
+                <input
+                  id="fast-donor-phone"
+                  maxLength={20}
+                  type="tel"
+                  value={donorPhone}
+                  onChange={(e) => setDonorPhone(e.target.value)}
+                  placeholder="0812xxxxxxxx"
+                  className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                />
+              </div>
             </div>
+
+            <label className="flex items-center gap-2.5 text-sm font-semibold text-carbon">
+              <input
+                type="checkbox"
+                checked={isAnonymous}
+                onChange={(e) => setIsAnonymous(e.target.checked)}
+              />
+              Sembunyikan nama saya (tampilkan sebagai Anonim)
+            </label>
 
             {(!viewer || viewer.role === "guest") && mode === "money" && (
               <div>
-                <label
-                  htmlFor="fast-donor-email"
-                  className="block text-sm font-bold text-evergreen"
-                >
+                <label htmlFor="fast-donor-email" className="block text-sm font-bold text-evergreen">
                   Email Donatur (Wajib untuk donasi tanpa login)
                 </label>
                 <input
@@ -603,7 +598,7 @@ export default function FastDonateWizard({
                   required
                   value={donorEmail}
                   onChange={(e) => setDonorEmail(e.target.value)}
-                  placeholder="nama@email.com"
+                  placeholder="john@gmail.com"
                   className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
                 />
               </div>
@@ -649,20 +644,12 @@ export default function FastDonateWizard({
             </div>
             <div className="space-y-2 rounded-2xl bg-canvas p-6 text-left">
               <p className="text-sm text-olive">Nomor Referensi</p>
-              <p className="text-lg font-extrabold text-evergreen tabular-num">
-                {receipt.refId}
-              </p>
+              <p className="text-lg font-extrabold text-evergreen tabular-num">{receipt.refId}</p>
               <p className="pt-2 text-sm text-olive">Kampanye</p>
-              <p className="text-base font-bold text-carbon">
-                {receipt.campaignTitle}
-              </p>
+              <p className="text-base font-bold text-carbon">{receipt.campaignTitle}</p>
               <p className="pt-2 text-sm text-olive">Kontribusi</p>
-              <p className="text-base font-bold text-evergreen">
-                {receipt.label}
-              </p>
-              <p className="pt-2 text-sm font-semibold text-olive">
-                Status: {receipt.statusText}
-              </p>
+              <p className="text-base font-bold text-evergreen">{receipt.label}</p>
+              <p className="pt-2 text-sm font-semibold text-olive">Status: {receipt.statusText}</p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3">
               {receipt.snapUrl && (

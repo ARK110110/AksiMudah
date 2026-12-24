@@ -52,10 +52,13 @@ export function formatDateTimeWIB(isoString) {
 }
 
 export function computeAutoInterviewWIB(baseDate = new Date()) {
-  const target = new Date(baseDate.getTime() + 2 * 24 * 60 * 60 * 1000);
-  const yyyy = target.getUTCFullYear();
-  const mm = String(target.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(target.getUTCDate()).padStart(2, "0");
+  const WIB_MS = 7 * 60 * 60 * 1000;
+  const wib = new Date(baseDate.getTime() + WIB_MS);
+  wib.setUTCDate(wib.getUTCDate() + 2);
+  wib.setUTCHours(10, 0, 0, 0);
+  const yyyy = wib.getUTCFullYear();
+  const mm = String(wib.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(wib.getUTCDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}T10:00:00+07:00`;
 }
 
@@ -63,13 +66,18 @@ export function computeAgeFromBirthDate(birthDateStr, referenceDate = new Date()
   if (!birthDateStr) return { age: null, age_tier: null };
   const dob = new Date(birthDateStr);
   if (Number.isNaN(dob.getTime())) return { age: null, age_tier: null };
-  let age = referenceDate.getFullYear() - dob.getFullYear();
-  const m = referenceDate.getMonth() - dob.getMonth();
-  if (m < 0 || (m === 0 && referenceDate.getDate() < dob.getDate())) {
+
+  const WIB_MS = 7 * 60 * 60 * 1000;
+  const b = new Date(dob.getTime() + WIB_MS);
+  const n = new Date(referenceDate.getTime() + WIB_MS);
+
+  let age = n.getUTCFullYear() - b.getUTCFullYear();
+  const m = n.getUTCMonth() - b.getUTCMonth();
+  if (m < 0 || (m === 0 && n.getUTCDate() < b.getUTCDate())) {
     age -= 1;
   }
   return {
     age,
-    age_tier: age < 17 ? "<17" : "17+",
+    age_tier: age < 18 ? "<18" : "18+",
   };
 }

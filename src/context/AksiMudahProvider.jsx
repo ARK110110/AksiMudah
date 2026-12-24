@@ -26,6 +26,7 @@ import {
   qualificationsApi,
   reviewsApi,
 } from "../services/aksimudahApi";
+import { uploadCampaignCover } from "../services/cloudinary";
 import { getStoredToken, setStoredToken } from "../services/apiClient";
 import {
   normalizeCampaign,
@@ -107,16 +108,12 @@ export default function AksiMudahProvider({ children }) {
   const refreshPublicData = useCallback(async (authToken = null) => {
     const [catRes, ...campaignResults] = await Promise.allSettled([
       categoriesApi.list(),
-      ...ALL_CAMPAIGN_STATUSES.map((status) =>
-        campaignsApi.list({ status }, authToken)
-      ),
+      ...ALL_CAMPAIGN_STATUSES.map((status) => campaignsApi.list({ status }, authToken)),
     ]);
 
     if (catRes.status === "fulfilled") {
       const list = Array.isArray(catRes.value?.data) ? catRes.value.data : [];
-      setCategories(
-        [...list].sort((a, b) => a.name.localeCompare(b.name, "id"))
-      );
+      setCategories([...list].sort((a, b) => a.name.localeCompare(b.name, "id")));
     }
 
     const mergedCampaigns = [];
@@ -132,9 +129,7 @@ export default function AksiMudahProvider({ children }) {
     );
     setCampaigns(deduped);
 
-    const activeSample = deduped
-      .filter((c) => c.status === "active")
-      .slice(0, 4);
+    const activeSample = deduped.filter((c) => c.status === "active").slice(0, 4);
     if (activeSample.length > 0) {
       const proofResults = await Promise.allSettled(
         activeSample.map((c) => proofsApi.list(c.id, authToken))
@@ -217,8 +212,7 @@ export default function AksiMudahProvider({ children }) {
       } catch (err) {
         if (active) {
           notify(
-            err?.message ||
-              "Tidak dapat terhubung ke server backend. Pastikan API berjalan."
+            err?.message || "Tidak dapat terhubung ke server backend. Pastikan API berjalan."
           );
         }
       } finally {
@@ -248,9 +242,7 @@ export default function AksiMudahProvider({ children }) {
     async function loadDetails() {
       const isOwnerOrAdmin =
         viewer?.role === "admin" ||
-        (viewer?.userId &&
-          selectedLeaderId &&
-          viewer.userId === selectedLeaderId);
+        (viewer?.userId && selectedLeaderId && Number(viewer.userId) === Number(selectedLeaderId));
 
       const requests = [
         campaignsApi.getById(selectedCampaignId, token),
@@ -262,8 +254,7 @@ export default function AksiMudahProvider({ children }) {
         requests.push(reviewsApi.list(selectedCampaignId, token));
       }
 
-      const [campRes, contribRes, proofRes, memRes, revRes] =
-        await Promise.allSettled(requests);
+      const [campRes, contribRes, proofRes, memRes, revRes] = await Promise.allSettled(requests);
 
       if (!active) return;
 
@@ -271,17 +262,12 @@ export default function AksiMudahProvider({ children }) {
         const freshCamp = normalizeCampaign(campRes.value.data);
         setCampaigns((prev) =>
           prev.some((c) => c.id === freshCamp.id)
-            ? prev.map((c) =>
-                c.id === freshCamp.id ? { ...c, ...freshCamp } : c
-              )
+            ? prev.map((c) => (c.id === freshCamp.id ? { ...c, ...freshCamp } : c))
             : [freshCamp, ...prev]
         );
       }
 
-      if (
-        contribRes.status === "fulfilled" &&
-        Array.isArray(contribRes.value?.data)
-      ) {
+      if (contribRes.status === "fulfilled" && Array.isArray(contribRes.value?.data)) {
         const incoming = contribRes.value.data.map(normalizeContribution);
         setContributions((prev) => [
           ...incoming,
@@ -326,8 +312,7 @@ export default function AksiMudahProvider({ children }) {
   const totalVerifiedFunds = useMemo(
     () =>
       campaigns.reduce(
-        (sum, c) =>
-          sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
+        (sum, c) => sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
         0
       ),
     [campaigns]
@@ -350,11 +335,6 @@ export default function AksiMudahProvider({ children }) {
   );
 
   function openFastDonate(campaign = null) {
-    // if (!token || viewer?.role === "guest") {
-    //   notify("Silakan masuk terlebih dahulu untuk berdonasi.");
-    //   router.push("/login");
-    //   return;
-    // }
     setFastDonateCampaign(campaign);
     setFastDonateKey((k) => k + 1);
     setFastDonateOpen(true);
@@ -403,9 +383,7 @@ export default function AksiMudahProvider({ children }) {
     setSavingProfile(true);
     try {
       const payload = { full_name, phone };
-      if (avatar_url !== undefined) {
-        payload.avatar_url = avatar_url;
-      }
+      if (avatar_url !== undefined) payload.avatar_url = avatar_url;
       const res = await authApi.updateMe(payload, token);
       const rawUpdated = res?.data?.user || res?.user || res?.data || res;
       const updated = normalizeUserProfile(rawUpdated);
@@ -423,10 +401,14 @@ export default function AksiMudahProvider({ children }) {
 
   async function handleCreateCampaign(payload) {
     if (!token) throw new Error("Silakan masuk terlebih dahulu.");
+    const coverUrl = payload.cover_image_file
+      ? await uploadCampaignCover(payload.cover_image_file)
+      : null;
     const res = await campaignsApi.create(
       {
         category_id: payload.category_id,
         title: payload.title,
+        cover_image: coverUrl,
         beneficiary_name: payload.beneficiary_name,
         location: payload.location,
         description: payload.description,
@@ -531,11 +513,7 @@ export default function AksiMudahProvider({ children }) {
       setMemberships((prev) =>
         prev.map((m) =>
           m.id === memberId
-            ? {
-                ...m,
-                status: updated?.status || nextStatus,
-                approved_at: updated?.approved_at || m.approved_at,
-              }
+            ? { ...m, status: updated?.status || nextStatus, approved_at: updated?.approved_at || m.approved_at }
             : m
         )
       );
@@ -548,7 +526,7 @@ export default function AksiMudahProvider({ children }) {
   async function handleContributionSubmit(payload) {
     if (payload.mode !== "money" && !token) {
       router.push("/login");
-      throw new Error("Silakan masuk terlebih dahulu untuk donasi barang, makanan, keahlian, atau tenaga.");
+      throw new Error("Silakan masuk terlebih dahulu untuk donasi barang, keahlian, atau tenaga.");
     }
     const res = await contributionsApi.create(
       payload.campaignId,
@@ -559,12 +537,14 @@ export default function AksiMudahProvider({ children }) {
         donor_name: payload.donorName || undefined,
         donor_email: payload.donorEmail || undefined,
         donor_phone: payload.donorPhone || undefined,
+        is_anonymous: Boolean(payload.isAnonymous),
+        file: payload.file || undefined,
       },
       token
     );
     const created = normalizeContribution({
       ...res?.data?.contribution,
-      donor_name: payload.donorName || viewer.full_name,
+      donor_name: payload.isAnonymous ? "Anonim" : payload.donorName || viewer.full_name,
     });
     setContributions((prev) => [created, ...prev]);
     return res?.data;
@@ -579,16 +559,11 @@ export default function AksiMudahProvider({ children }) {
         prev.map((c) => (c.id === contribId ? { ...c, ...freshContrib } : c))
       );
       if (freshContrib.campaign_id) {
-        const campRes = await campaignsApi.getById(
-          freshContrib.campaign_id,
-          token
-        );
+        const campRes = await campaignsApi.getById(freshContrib.campaign_id, token);
         if (campRes?.data) {
           const freshCamp = normalizeCampaign(campRes.data);
           setCampaigns((prev) =>
-            prev.map((c) =>
-              c.id === freshCamp.id ? { ...c, ...freshCamp } : c
-            )
+            prev.map((c) => (c.id === freshCamp.id ? { ...c, ...freshCamp } : c))
           );
         }
       }
@@ -606,11 +581,7 @@ export default function AksiMudahProvider({ children }) {
     if (!campaignId) return;
 
     try {
-      const res = await contributionsApi.verify(
-        campaignId,
-        contributionId,
-        token
-      );
+      const res = await contributionsApi.verify(campaignId, contributionId, token);
       const updated = normalizeContribution(res?.data);
       setContributions((prev) =>
         prev.map((c) => (c.id === contributionId ? { ...c, ...updated } : c))
@@ -676,15 +647,9 @@ export default function AksiMudahProvider({ children }) {
     }
   }
 
-  async function handleSubmitQualification({
-    responsibility_answers,
-    motivation_reason,
-  }) {
+  async function handleSubmitQualification(payload) {
     if (!token) throw new Error("Silakan masuk terlebih dahulu.");
-    const res = await qualificationsApi.create(
-      { responsibility_answers, motivation_reason },
-      token
-    );
+    const res = await qualificationsApi.create(payload, token);
     const created = normalizeQualification({
       ...res?.data,
       full_name: viewer.full_name,
@@ -695,12 +660,12 @@ export default function AksiMudahProvider({ children }) {
     notify("Pengajuan menjadi Leader berhasil dikirim.");
   }
 
-  async function handleReviewQualification(qualId, nextStatus) {
+  async function handleReviewQualification(qualId, nextStatus, extraPayload = {}) {
     if (!token) return;
     try {
       const res = await qualificationsApi.review(
         qualId,
-        { status: nextStatus },
+        { status: nextStatus, ...extraPayload },
         token
       );
       const updated = normalizeQualification(res?.data);
@@ -789,8 +754,7 @@ export default function AksiMudahProvider({ children }) {
     handleDeleteCategory,
   };
 
-  const isAuthPage =
-    pathname?.startsWith("/login") || pathname?.startsWith("/register");
+  const isAuthPage = pathname?.startsWith("/login") || pathname?.startsWith("/register");
 
   return (
     <AksiMudahContext.Provider value={value}>
@@ -826,11 +790,7 @@ export default function AksiMudahProvider({ children }) {
           />
         )}
 
-        <main
-          className={`w-full flex-1 ${
-            isAuthPage ? "" : "space-y-10 pb-12 mb-[60vh]"
-          }`}
-        >
+        <main className={`w-full flex-1 ${isAuthPage ? "" : "space-y-10 pb-12 mb-[60vh]"}`}>
           {notice && (
             <div
               role="status"
@@ -855,10 +815,7 @@ export default function AksiMudahProvider({ children }) {
         </main>
 
         {!isAuthPage && (
-          <Footer
-            onSelectTab={navigateTab}
-            onFastDonate={() => openFastDonate(null)}
-          />
+          <Footer onSelectTab={navigateTab} onFastDonate={() => openFastDonate(null)} />
         )}
 
         <CampaignDetailDrawer

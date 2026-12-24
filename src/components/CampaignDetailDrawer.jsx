@@ -17,18 +17,17 @@ import {
   CAMPAIGN_STATUS_LABELS,
   CONTRIBUTION_TYPE_LABELS,
 } from "../../src/services/contracts";
-import {
-  calcProgressPercent,
-  formatDateID,
-  formatRupiah,
-} from "../../src/utils/format";
+import { calcProgressPercent, formatDateID, formatRupiah } from "../../src/utils/format";
 import {
   canCompleteCampaign,
   canDeleteProof,
   canEditCampaign,
   canUploadProof,
+  canVerifyProof,
   canViewGroupLink,
   filterVisibleContributions,
+  isPaymentReversed,
+  REVERSED_PAYMENT_LABELS,
   validateProofFile,
 } from "../../src/utils/guards";
 
@@ -66,30 +65,34 @@ export default function CampaignDetailDrawer({
   if (!campaign) return null;
 
   const isAdmin = viewer?.role === "admin";
-  const isOwner = Boolean(viewer?.userId && viewer.userId === campaign.leader_id);
+  const isOwner = Boolean(viewer?.userId && Number(viewer.userId) === Number(campaign.leader_id));
   const isGuest = !viewer || viewer.role === "guest";
   const showGroupLink = canViewGroupLink(campaign, viewer, memberships);
   const allowEdit = canEditCampaign(campaign, viewer);
   const allowComplete = canCompleteCampaign(campaign, viewer);
   const allowUploadProof = canUploadProof(campaign, viewer, memberships);
+  const allowVerifyProof = canVerifyProof(campaign, viewer);
 
-  const campaignMemberships = memberships.filter((m) => m.campaign_id === campaign.id);
-  const myMembership = campaignMemberships.find((m) => m.user_id === viewer?.userId);
+  const campaignMemberships = memberships.filter(
+    (m) => Number(m.campaign_id) === Number(campaign.id)
+  );
+  const myMembership = campaignMemberships.find(
+    (m) => Number(m.user_id) === Number(viewer?.userId)
+  );
+
   const campaignContributions = filterVisibleContributions(
-    contributions.filter((c) => c.campaign_id === campaign.id),
+    contributions.filter((c) => Number(c.campaign_id) === Number(campaign.id)),
     campaign,
     viewer
   );
-  const campaignProofs = proofs.filter((p) => p.campaign_id === campaign.id);
-  const campaignReviews = reviews.filter((r) => r.campaign_id === campaign.id);
+  const campaignProofs = proofs.filter((p) => Number(p.campaign_id) === Number(campaign.id));
+  const campaignReviews = reviews.filter((r) => Number(r.campaign_id) === Number(campaign.id));
   const topDonors = [...campaignContributions]
-    .filter((c) => c.type === "money" && Number(c.amount) > 0)
+    .filter((c) => c.type === "money" && Number(c.amount) > 0 && !isPaymentReversed(c))
     .sort((a, b) => Number(b.amount) - Number(a.amount))
     .slice(0, 5);
 
-  const collected = Number(
-    campaign.live_collected_amount ?? campaign.collected_amount ?? 0
-  );
+  const collected = Number(campaign.live_collected_amount ?? campaign.collected_amount ?? 0);
   const target = Number(campaign.target_amount || 0);
   const pct = calcProgressPercent(collected, target);
 
@@ -112,7 +115,7 @@ export default function CampaignDetailDrawer({
         caption: proofCaption.trim(),
         file: proofFile,
         image_url: URL.createObjectURL(proofFile),
-        verified_by_leader: isOwner,
+        verified_by_leader: isOwner || isAdmin,
       });
       setProofCaption("");
       setProofFile(null);
@@ -174,10 +177,7 @@ export default function CampaignDetailDrawer({
             sizes="(max-width: 768px) 100vw, 768px"
             className="object-cover"
           />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-evergreen via-evergreen/45 to-carbon/20"
-          />
+          <div className="absolute inset-0 bg-gradient-to-t from-evergreen via-evergreen/45 to-carbon/20" />
 
           <button
             type="button"
@@ -218,11 +218,11 @@ export default function CampaignDetailDrawer({
         <div className="sticky top-0 z-20 flex shrink-0 gap-2 overflow-x-auto border-b border-olive/20 bg-surface px-6 py-4">
           {[
             { id: "overview", label: "Ringkasan & Grup" },
-            { id: "members", label: `Tim (${campaignMemberships.length})` },
             {
-              id: "contributions",
-              label: `Kontribusi (${campaignContributions.length})`,
+              id: "members",
+              label: isOwner || isAdmin ? `Tim (${campaignMemberships.length})` : "Tim",
             },
+            { id: "contributions", label: `Kontribusi (${campaignContributions.length})` },
             { id: "proofs", label: `Bukti (${campaignProofs.length})` },
             ...(isOwner || isAdmin
               ? [{ id: "reviews", label: `Moderasi (${campaignReviews.length})` }]
@@ -247,9 +247,7 @@ export default function CampaignDetailDrawer({
           <div className="rounded-3xl border border-olive/25 bg-surface p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-olive">
-                  Dana Terkumpul
-                </p>
+                <p className="text-xs font-bold uppercase tracking-wider text-olive">Dana Terkumpul</p>
                 <p className="mt-1 text-3xl font-extrabold text-evergreen tabular-num">
                   {formatRupiah(collected)}
                 </p>
@@ -278,10 +276,7 @@ export default function CampaignDetailDrawer({
               </div>
             </div>
             <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-cream">
-              <div
-                className="h-full rounded-full bg-evergreen transition-all"
-                style={{ width: `${pct}%` }}
-              />
+              <div className="h-full rounded-full bg-evergreen transition-all" style={{ width: `${pct}%` }} />
             </div>
           </div>
 
@@ -289,9 +284,7 @@ export default function CampaignDetailDrawer({
             <div className="space-y-6">
               <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-4">
                 <div className="flex items-center justify-between gap-4">
-                  <h3 className="text-lg font-bold text-evergreen">
-                    Deskripsi &amp; Kontak Leader
-                  </h3>
+                  <h3 className="text-lg font-bold text-evergreen">Deskripsi &amp; Kontak Leader</h3>
                   {allowEdit && (
                     <button
                       type="button"
@@ -320,14 +313,12 @@ export default function CampaignDetailDrawer({
                       type="text"
                       value={editContact}
                       onChange={(e) => setEditContact(e.target.value)}
-                      placeholder="Kontak leader"
                       className="h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base"
                     />
                     <input
                       type="url"
                       value={editGroupLink}
                       onChange={(e) => setEditGroupLink(e.target.value)}
-                      placeholder="https://chat.whatsapp.com/..."
                       className="h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base"
                     />
                     <button
@@ -339,15 +330,11 @@ export default function CampaignDetailDrawer({
                   </form>
                 ) : (
                   <>
-                    <p className="text-base leading-relaxed text-carbon">
-                      {campaign.description}
-                    </p>
+                    <p className="text-base leading-relaxed text-carbon">{campaign.description}</p>
                     <div className="grid gap-4 border-t border-olive/15 pt-4 sm:grid-cols-2">
                       <div>
                         <p className="text-xs font-semibold text-olive">Leader Kampanye</p>
-                        <p className="text-base font-bold text-evergreen">
-                          {campaign.leader_name}
-                        </p>
+                        <p className="text-base font-bold text-evergreen">{campaign.leader_name}</p>
                         <p className="text-sm text-carbon/75">
                           {campaign.leader_contact || "Kontak tersedia setelah bergabung"}
                         </p>
@@ -365,9 +352,7 @@ export default function CampaignDetailDrawer({
 
               <div
                 className={`rounded-3xl border p-6 ${
-                  showGroupLink
-                    ? "border-evergreen/30 bg-evergreen-soft"
-                    : "border-olive/25 bg-cream"
+                  showGroupLink ? "border-evergreen/30 bg-evergreen-soft" : "border-olive/25 bg-cream"
                 }`}
               >
                 <div className="flex items-start gap-4">
@@ -375,9 +360,7 @@ export default function CampaignDetailDrawer({
                     <IconLock className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-evergreen">
-                      Tautan Grup Koordinasi
-                    </p>
+                    <p className="text-sm font-bold text-evergreen">Tautan Grup Koordinasi</p>
                     {showGroupLink && campaign.group_link ? (
                       <a
                         href={campaign.group_link}
@@ -398,17 +381,13 @@ export default function CampaignDetailDrawer({
 
               <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-lg font-bold text-evergreen">
-                    Top Donatur Uang
-                  </h3>
+                  <h3 className="text-lg font-bold text-evergreen">Top Donatur Uang</h3>
                   <span className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-evergreen">
                     {topDonors.length} donatur
                   </span>
                 </div>
                 {topDonors.length === 0 ? (
-                  <p className="text-sm text-olive">
-                    Belum ada donasi uang tercatat. Jadilah donatur pertama!
-                  </p>
+                  <p className="text-sm text-olive">Belum ada donasi uang tercatat.</p>
                 ) : (
                   <div className="space-y-2.5">
                     {topDonors.map((donor, idx) => (
@@ -419,9 +398,7 @@ export default function CampaignDetailDrawer({
                         <div className="flex items-center gap-3 min-w-0">
                           <span
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
-                              idx === 0
-                                ? "bg-gold text-carbon"
-                                : "bg-evergreen text-cream"
+                              idx === 0 ? "bg-gold text-carbon" : "bg-evergreen text-cream"
                             }`}
                           >
                             #{idx + 1}
@@ -450,13 +427,10 @@ export default function CampaignDetailDrawer({
             <div className="space-y-6">
               {!isGuest && !isOwner && (
                 <div className="rounded-3xl border border-olive/25 bg-surface p-6">
-                  <h3 className="text-lg font-bold text-evergreen">
-                    Ajukan Bergabung ke Tim
-                  </h3>
+                  <h3 className="text-lg font-bold text-evergreen">Ajukan Bergabung ke Tim</h3>
                   {myMembership ? (
                     <div className="mt-4 rounded-2xl bg-cream p-4 text-base text-evergreen">
-                      Status pengajuan Anda:{" "}
-                      <strong className="uppercase">{myMembership.status}</strong> —{" "}
+                      Status pengajuan Anda: <strong className="uppercase">{myMembership.status}</strong> —{" "}
                       {myMembership.donation_plan}
                     </div>
                   ) : (
@@ -468,9 +442,7 @@ export default function CampaignDetailDrawer({
                         placeholder="Tuliskan rencana kontribusi, mis: membantu pengemasan dan dokumentasi..."
                         className="w-full rounded-2xl border border-olive/35 bg-canvas p-4 text-base"
                       />
-                      {joinError && (
-                        <p className="text-sm font-semibold text-red-700">{joinError}</p>
-                      )}
+                      {joinError && <p className="text-sm font-semibold text-red-700">{joinError}</p>}
                       <button
                         type="submit"
                         disabled={joinBusy}
@@ -483,14 +455,15 @@ export default function CampaignDetailDrawer({
                 </div>
               )}
 
+              {(isOwner || isAdmin) && (
               <div className="rounded-3xl border border-olive/25 bg-surface p-6">
                 <div className="flex items-center gap-2">
                   <IconUsers className="h-5 w-5 text-evergreen" />
                   <h3 className="text-lg font-bold text-evergreen">
-                    Daftar Anggota &amp; Pendaftar
+                    Daftar Anggota & Pendaftar
                   </h3>
                 </div>
-                {isOwner || isAdmin ? (
+
                   <div className="mt-4 space-y-4">
                     {campaignMemberships.length === 0 ? (
                       <p className="text-base text-olive">Belum ada pendaftar anggota.</p>
@@ -534,33 +507,23 @@ export default function CampaignDetailDrawer({
                       ))
                     )}
                   </div>
-                ) : (
-                  <p className="mt-4 text-base text-olive">
-                    Detail kontak pendaftar hanya dapat dilihat oleh leader kampanye atau admin.
-                  </p>
-                )}
               </div>
+              )}
             </div>
           )}
 
           {sectionTab === "contributions" && (
             <div className="rounded-3xl border border-olive/25 bg-surface p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-lg font-bold text-evergreen">
-                  Daftar Kontribusi
-                </h3>
+                <h3 className="text-lg font-bold text-evergreen">Daftar Kontribusi</h3>
                 <span className="rounded-full bg-canvas px-3 py-1 text-xs font-semibold text-olive">
-                  {isOwner || isAdmin
-                    ? "Semua catatan"
-                    : "Kontribusi terverifikasi"}
+                  {isOwner || isAdmin ? "Semua catatan" : "Kontribusi terverifikasi"}
                 </span>
               </div>
 
               <div className="mt-4 space-y-4">
                 {campaignContributions.length === 0 ? (
-                  <p className="text-base text-olive">
-                    Belum ada kontribusi yang dapat ditampilkan.
-                  </p>
+                  <p className="text-base text-olive">Belum ada kontribusi yang dapat ditampilkan.</p>
                 ) : (
                   campaignContributions.map((c) => (
                     <div
@@ -570,7 +533,7 @@ export default function CampaignDetailDrawer({
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-base font-bold text-evergreen">
-                            {c.contributor_name}
+                            {c.is_anonymous ? "Anonim" : c.contributor_name}
                           </span>
                           <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-olive">
                             {CONTRIBUTION_TYPE_LABELS[c.type] || c.type}
@@ -582,10 +545,18 @@ export default function CampaignDetailDrawer({
                                 : "bg-cream text-evergreen"
                             }`}
                           >
-                            {c.payment_status}
+                            {REVERSED_PAYMENT_LABELS[c.payment_status] || c.payment_status}
                           </span>
                         </div>
                         <p className="text-sm text-carbon">{c.notes}</p>
+                        {(isOwner || isAdmin) && c.verified_by && (
+                          <p className="text-xs text-olive">
+                            Diverifikasi oleh{" "}
+                            {Number(c.verified_by) === Number(viewer?.userId)
+                              ? "Anda"
+                              : `pengguna #${c.verified_by}`}
+                          </p>
+                        )}
                         {c.type === "money" && (
                           <p className="text-base font-extrabold text-evergreen tabular-num">
                             {formatRupiah(c.amount)}
@@ -593,7 +564,7 @@ export default function CampaignDetailDrawer({
                         )}
                       </div>
 
-                      {isOwner && !c.verified && (
+                      {isOwner && !c.verified && !isPaymentReversed(c) && (
                         <button
                           type="button"
                           onClick={() => onVerifyContribution(c.id)}
@@ -619,9 +590,7 @@ export default function CampaignDetailDrawer({
                 >
                   <div className="flex items-center gap-2">
                     <IconCamera className="h-5 w-5 text-evergreen" />
-                    <h3 className="text-lg font-bold text-evergreen">
-                      Unggah Bukti Penyaluran
-                    </h3>
+                    <h3 className="text-lg font-bold text-evergreen">Unggah Bukti Penyaluran</h3>
                   </div>
                   <input
                     type="text"
@@ -636,9 +605,7 @@ export default function CampaignDetailDrawer({
                     onChange={(e) => setProofFile(e.target.files?.[0] || null)}
                     className="block w-full rounded-2xl border border-dashed border-olive/45 bg-canvas p-4 text-sm"
                   />
-                  {proofError && (
-                    <p className="text-sm font-semibold text-red-700">{proofError}</p>
-                  )}
+                  {proofError && <p className="text-sm font-semibold text-red-700">{proofError}</p>}
                   <button
                     type="submit"
                     disabled={proofBusy}
@@ -689,7 +656,7 @@ export default function CampaignDetailDrawer({
                           Oleh {proof.uploader_name} · {formatDateID(proof.created_at)}
                         </p>
                         <div className="flex items-center gap-2 pt-2">
-                          {isOwner && !proof.verified_by_leader && (
+                          {allowVerifyProof && !proof.verified_by_leader && (
                             <button
                               type="button"
                               onClick={() => onVerifyProof(proof.id)}
@@ -720,9 +687,7 @@ export default function CampaignDetailDrawer({
 
           {sectionTab === "reviews" && (isOwner || isAdmin) && (
             <div className="rounded-3xl border border-olive/25 bg-surface p-6 space-y-4">
-              <h3 className="text-lg font-bold text-evergreen">
-                Riwayat Moderasi
-              </h3>
+              <h3 className="text-lg font-bold text-evergreen">Riwayat Moderasi</h3>
               {campaignReviews.length === 0 ? (
                 <p className="text-base text-olive">Belum ada catatan review admin.</p>
               ) : (
@@ -732,9 +697,7 @@ export default function CampaignDetailDrawer({
                     className="rounded-2xl border border-olive/20 bg-canvas p-4 space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-evergreen">
-                        {r.reviewer_name}
-                      </span>
+                      <span className="text-sm font-bold text-evergreen">{r.reviewer_name}</span>
                       <span className="rounded-full bg-cream px-3 py-0.5 text-xs font-bold text-evergreen">
                         {r.decision}
                       </span>
