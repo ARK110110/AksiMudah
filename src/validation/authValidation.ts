@@ -26,13 +26,20 @@ export const updateMeSchema = z.object({
     .object({
       full_name: z.string().trim().min(2).max(120).optional(),
       phone: z.string().trim().max(20).nullable().optional(),
+      avatar_url: z.string().trim().url().max(500).nullable().optional(),
       birth_date: z.never().optional(),
       role: z.never().optional(),
     })
     .strict()
-    .refine((data) => data.full_name !== undefined || data.phone !== undefined, {
-      message: "Minimal kirim full_name atau phone untuk diperbarui",
-    }),
+    .refine(
+      (data) =>
+        data.full_name !== undefined ||
+        data.phone !== undefined ||
+        data.avatar_url !== undefined,
+      {
+        message: "Minimal kirim full_name, phone, atau avatar_url untuk diperbarui",
+      }
+    ),
   params: z.object({}).optional(),
   query: z.object({}).optional(),
 });
