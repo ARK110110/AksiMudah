@@ -207,6 +207,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       donor_name?: string;
       donor_email?: string;
       donor_phone?: string | null;
+      is_anonymous?: boolean;
     };
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
@@ -221,14 +222,15 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
       const [result] = await pool.query<ResultSetHeader>(
         `insert into campaign_contributions
-          (campaign_id, user_id, type, amount, description, status)
-         values (?, ?, ?, ?, ?, 'pledged')`,
+          (campaign_id, user_id, type, amount, description, status, is_anonymous)
+         values (?, ?, ?, ?, ?, 'pledged', ?)`,
         [
           campaignId,
           req.user.id,
           input.type,
           input.amount,
           input.description ?? null,
+          input.is_anonymous ? 1 : 0,
         ],
       );
       const [rows] = await pool.query<RowDataPacket[]>(
@@ -279,8 +281,8 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
     const [result] = await pool.query<ResultSetHeader>(
       `insert into campaign_contributions
-        (campaign_id, user_id, type, amount, description, status, midtrans_order_id, payment_status, snap_token)
-       values (?, ?, 'money', ?, ?, 'pledged', ?, 'pending', ?)`,
+        (campaign_id, user_id, type, amount, description, status, midtrans_order_id, payment_status, snap_token, is_anonymous)
+       values (?, ?, 'money', ?, ?, 'pledged', ?, 'pending', ?, ?)`,
       [
         campaignId,
         userId,
@@ -288,6 +290,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         input.description ?? null,
         orderId,
         snap.token,
+        input.is_anonymous ? 1 : 0,
       ],
     );
 

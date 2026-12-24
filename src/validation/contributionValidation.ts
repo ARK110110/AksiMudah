@@ -15,6 +15,7 @@ export const createContributionSchema = z
       donor_name: z.string().trim().min(2).max(120).optional(),
       donor_email: z.string().trim().email().max(120).optional(),
       donor_phone: z.string().trim().max(20).nullable().optional(),
+      is_anonymous: z.boolean().optional().default(false),
     }),
     params: z.object({ id: z.coerce.number().int().positive() }),
     query: z.object({}).optional(),
