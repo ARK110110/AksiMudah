@@ -17,7 +17,8 @@ const display = Space_Grotesk({
 });
 
 export const metadata = {
-  title: "AksiMudah — Donasi & Aksi Komunitas",
+  metadataBase: new URL("https://aksimudah.vercel.app"),
+  title: "AksiMudah - Donasi & Aksi Komunitas",
   description:
     "Donasi uang, barang, keahlian, atau tenaga untuk kampanye komunitas dengan bukti penyaluran yang jelas.",
 };
