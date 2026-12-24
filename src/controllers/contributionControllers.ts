@@ -159,9 +159,15 @@ export async function list(req: Request, res: Response, next: NextFunction) {
     }
 
     const [rows] = await pool.query<RowDataPacket[]>(
-      `select cc.id, cc.campaign_id, cc.type, cc.amount, cc.description, cc.status, cc.created_at, u.full_name as donor_name
+      `select
+         cc.id, cc.campaign_id, cc.type, cc.amount, cc.description,
+         cc.status, cc.is_anonymous, cc.created_at,
+         case
+           when cc.is_anonymous = 1 then 'Anonim'
+           else coalesce(u.full_name, 'Anonim')
+         end as donor_name
        from campaign_contributions cc
-       join \`user\` u on u.id = cc.user_id
+       left join \`user\` u on u.id = cc.user_id
        where cc.campaign_id = ? and cc.status = 'verified'
        order by cc.created_at desc`,
       [campaignId],
