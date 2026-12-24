@@ -129,7 +129,9 @@ export default function DashboardWorkspace({
         <div>
           <h2 className="text-3xl font-extrabold text-evergreen">Dashboard</h2>
           <p className="mt-2 max-w-xl text-base text-carbon/80">
-            Kelola kampanye, moderasi pengajuan, kualifikasi leader, dan kategori.
+            {isAdmin
+              ? "Kelola kampanye, moderasi pengajuan, kualifikasi leader, dan kategori."
+              : "Dana terverifikasi dari kampanye yang Anda pimpin."}
           </p>
         </div>
 
@@ -159,7 +161,7 @@ export default function DashboardWorkspace({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className={isAdmin ? "grid gap-4 lg:grid-cols-12" : "grid gap-4"}>
         <div className="flex flex-col justify-between rounded-3xl bg-evergreen p-6 text-surface shadow-md lg:col-span-5">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -194,6 +196,7 @@ export default function DashboardWorkspace({
           </div>
         </div>
 
+        {isAdmin && (
         <div className="grid gap-4 sm:grid-cols-3 lg:col-span-7">
           <div className="flex flex-col justify-between rounded-3xl border border-olive/25 bg-surface p-6">
             <div className="flex items-center justify-between">
@@ -255,12 +258,13 @@ export default function DashboardWorkspace({
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {subTab === "campaigns" && (
         <div className="rounded-3xl border border-olive/25 bg-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h3 className="text-xl font-bold text-evergreen">Antrean &amp; Moderasi Kampanye</h3>
+            <h3 className="text-xl font-bold text-evergreen">{isAdmin ? "Antrean & Moderasi Kampanye" : "Kampanye Saya"}</h3>
             <span className="text-sm text-olive">Klik judul untuk membuka detail, bukti, dan anggota</span>
           </div>
 
@@ -276,6 +280,13 @@ export default function DashboardWorkspace({
                 </tr>
               </thead>
               <tbody>
+                {campaigns.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-olive">
+                      Belum ada kampanye.
+                    </td>
+                  </tr>
+                )}
                 {campaigns.map((c) => {
                   const pct = calcProgressPercent(
                     c.live_collected_amount ?? c.collected_amount,
@@ -297,7 +308,9 @@ export default function DashboardWorkspace({
                       </td>
                       <td className="py-4 pr-4">
                         <p className="text-sm font-bold text-evergreen tabular-num">
-                          {formatRupiahCompact(c.live_collected_amount ?? c.collected_amount)}
+                          {(isAdmin ? formatRupiahCompact : formatRupiah)(
+                            c.live_collected_amount ?? c.collected_amount
+                          )}
                         </p>
                         <div className="mt-1 h-2 w-24 overflow-hidden rounded-full bg-cream">
                           <div className="h-full bg-evergreen" style={{ width: `${pct}%` }} />

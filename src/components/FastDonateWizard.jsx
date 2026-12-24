@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   IconArrowRight,
   IconCheck,
@@ -48,6 +48,33 @@ export default function FastDonateWizard({
   const [submitting, setSubmitting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [receipt, setReceipt] = useState(null);
+  const [syncMessage, setSyncMessage] = useState("");
+  const checkRef = useRef(null);
+  const checkingRef = useRef(false);
+
+  const awaitingPayment = Boolean(
+    open && receipt?.snapUrl && receipt?.contributionId && receipt.paymentState === "waiting"
+  );
+
+  useEffect(() => {
+    if (!awaitingPayment) return;
+    let attempts = 0;
+    const run = () => checkRef.current?.();
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (attempts > 120) {
+        clearInterval(timer);
+        setSyncMessage("Pengecekan otomatis berhenti. Tekan Cek Status Pembayaran.");
+        return;
+      }
+      run();
+    }, 5000);
+    window.addEventListener("focus", run);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", run);
+    };
+  }, [awaitingPayment]);
 
   if (!open) return null;
 
@@ -60,6 +87,7 @@ export default function FastDonateWizard({
   function resetAndClose() {
     setError("");
     setReceipt(null);
+    setSyncMessage("");
     onClose();
   }
 
@@ -131,6 +159,8 @@ export default function FastDonateWizard({
           label: formatRupiah(numeric),
           statusText: contrib?.payment_status || "Menunggu pembayaran",
           snapUrl: snap?.redirect_url || null,
+          campaignId: campaign.id,
+          paymentState: "waiting",
         });
       } else {
         const res = await onSubmitContribution({
@@ -168,30 +198,39 @@ export default function FastDonateWizard({
     }
   }
 
-  async function handleSyncStatus() {
-    if (!receipt?.contributionId || !onSyncPayment) return;
-    setSyncing(true);
+  async function handleSyncStatus(manual = false) {
+    if (!receipt?.contributionId || !onSyncPayment || checkingRef.current) return;
+    checkingRef.current = true;
+    if (manual) {
+      setSyncing(true);
+      setSyncMessage("");
+    }
     try {
-      const updated = await onSyncPayment(receipt.contributionId);
-      if (updated) {
-        setReceipt((prev) =>
-          prev
-            ? {
-                ...prev,
-                statusText:
-                  updated.status === "verified"
-                    ? "Terverifikasi (Lunas)"
-                    : REVERSED_PAYMENT_LABELS[updated.payment_status] ||
-                      updated.payment_status ||
-                      prev.statusText,
-              }
-            : prev
+      const updated = await onSyncPayment(receipt.contributionId, receipt.campaignId);
+      const failed = ["expire", "cancel", "deny", "failure"].includes(updated?.payment_status);
+      const reversed = REVERSED_PAYMENT_LABELS[updated?.payment_status];
+      if (updated?.status === "verified") {
+        setSyncMessage("");
+        setReceipt((prev) => prev && { ...prev, paymentState: "paid", statusText: "Lunas" });
+      } else if (failed || reversed) {
+        setSyncMessage("");
+        setReceipt(
+          (prev) =>
+            prev && { ...prev, paymentState: "failed", statusText: reversed || "Gagal atau kedaluwarsa" }
         );
+      } else if (manual) {
+        const time = new Date().toLocaleTimeString("id-ID");
+        setSyncMessage(`Dicek pukul ${time}: pembayaran belum terkonfirmasi.`);
       }
+    } catch (err) {
+      if (manual) setSyncMessage(err?.message || "Gagal mengecek status pembayaran.");
     } finally {
-      setSyncing(false);
+      checkingRef.current = false;
+      if (manual) setSyncing(false);
     }
   }
+
+  checkRef.current = handleSyncStatus;
 
   const stepsMeta = [
     { num: 1, label: "Pilih Kampanye" },
@@ -217,7 +256,13 @@ export default function FastDonateWizard({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-2xl font-extrabold text-evergreen">
-              {step === 4 ? "Terima kasih atas kebaikanmu!" : "Donasi Cepat"}
+              {step !== 4
+                ? "Donasi Cepat"
+                : receipt?.paymentState === "waiting" && receipt.snapUrl
+                  ? "Selesaikan Pembayaran"
+                  : receipt?.paymentState === "failed"
+                    ? "Pembayaran Tidak Berhasil"
+                    : "Terima kasih atas kebaikanmu!"}
             </h2>
             {step < 4 && (
               <p className="mt-1 text-base text-olive">
@@ -639,9 +684,25 @@ export default function FastDonateWizard({
 
         {step === 4 && receipt && (
           <div className="mt-6 space-y-6 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-evergreen text-gold">
-              <IconCheck className="h-8 w-8" />
-            </div>
+            {receipt.snapUrl && receipt.paymentState === "waiting" ? (
+              <div role="status" className="rounded-2xl border border-gold bg-cream p-4">
+                <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-evergreen/20 border-t-evergreen" />
+                <p className="mt-3 text-base font-bold text-evergreen">Menunggu pembayaran</p>
+                <p className="mt-1 text-sm text-carbon">
+                  Tekan Bayar via Midtrans, selesaikan pembayaran, lalu kembali ke halaman ini.
+                  Status akan berubah otomatis. Jangan tutup jendela ini.
+                </p>
+              </div>
+            ) : receipt.paymentState === "failed" ? null : (
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-evergreen text-gold">
+                <IconCheck className="h-8 w-8" />
+              </div>
+            )}
+            {receipt.paymentState === "paid" && (
+              <p role="status" className="text-base font-bold text-evergreen">
+                Pembayaran diterima. Donasi Anda sudah masuk ke total kampanye.
+              </p>
+            )}
             <div className="space-y-2 rounded-2xl bg-canvas p-6 text-left">
               <p className="text-sm text-olive">Nomor Referensi</p>
               <p className="text-lg font-extrabold text-evergreen tabular-num">{receipt.refId}</p>
@@ -651,8 +712,11 @@ export default function FastDonateWizard({
               <p className="text-base font-bold text-evergreen">{receipt.label}</p>
               <p className="pt-2 text-sm font-semibold text-olive">Status: {receipt.statusText}</p>
             </div>
+            <div aria-live="polite" className="text-sm font-semibold text-olive">
+              {syncMessage && <p>{syncMessage}</p>}
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              {receipt.snapUrl && (
+              {receipt.snapUrl && receipt.paymentState === "waiting" && (
                 <a
                   href={receipt.snapUrl}
                   target="_blank"
@@ -662,11 +726,11 @@ export default function FastDonateWizard({
                   Bayar via Midtrans
                 </a>
               )}
-              {receipt.contributionId && onSyncPayment && receipt.snapUrl && (
+              {receipt.contributionId && onSyncPayment && receipt.snapUrl && receipt.paymentState === "waiting" && (
                 <button
                   type="button"
                   disabled={syncing}
-                  onClick={handleSyncStatus}
+                  onClick={() => handleSyncStatus(true)}
                   className="h-12 rounded-full border border-evergreen/30 bg-surface px-6 text-sm font-bold text-evergreen hover:bg-cream disabled:opacity-60"
                 >
                   {syncing ? "Menyinkronkan..." : "Cek Status Pembayaran"}

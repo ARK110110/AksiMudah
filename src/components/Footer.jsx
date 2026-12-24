@@ -1,8 +1,8 @@
 import { IconBrandMarkWhite } from "../../src/components/Icons";
 
-export default function Footer({ onSelectTab, onFastDonate }) {
+export default function Footer({ role, onSelectTab, onFastDonate }) {
   return (
-    <footer className="mt-16 border-t border-cream/20 bg-evergreen text-cream">
+    <footer className="border-t border-cream/20 bg-evergreen text-cream">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-8 md:grid-cols-12">
           <div className="space-y-4 md:col-span-6">
@@ -72,6 +72,7 @@ export default function Footer({ onSelectTab, onFastDonate }) {
                   Masuk / Profil
                 </button>
               </li>
+              {(role === "admin" || role === "team_leader") && (
               <li>
                 <button
                   type="button"
@@ -81,6 +82,7 @@ export default function Footer({ onSelectTab, onFastDonate }) {
                   Dashboard
                 </button>
               </li>
+              )}
             </ul>
           </div>
         </div>
