@@ -1,5 +1,5 @@
 const BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "https://aksimudah-backend.vercel.app";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://localhost:4000";
 
 const TOKEN_STORAGE_KEY = "aksimudah_token";
 

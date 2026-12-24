@@ -37,6 +37,9 @@ export default function FastDonateWizard({
   const [donorName, setDonorName] = useState(
     viewer?.role !== "guest" ? viewer?.full_name || "" : ""
   );
+  const [donorEmail, setDonorEmail] = useState(
+    viewer?.role !== "guest" ? viewer?.email || "" : ""
+  );
   const [proofFile, setProofFile] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -105,6 +108,7 @@ export default function FastDonateWizard({
           campaignId: campaign.id,
           amount: numeric,
           donorName: donorName.trim() || viewer?.full_name || "Donatur",
+          donorEmail: donorEmail.trim() || viewer?.email || "",
           notes: notes.trim() || "Donasi melalui Donasi Cepat",
           payment_status: "pending",
         });
@@ -136,7 +140,7 @@ export default function FastDonateWizard({
           contributionId: contrib?.id || null,
           refId: `AKM-${campaign.id}-${contrib?.id || String(Date.now()).slice(-4)}`,
           campaignTitle: campaign.title,
-          label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} — ${notes.trim()}`,
+          label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} â€” ${notes.trim()}`,
           statusText: contrib?.status || "Tercatat sebagai rencana kontribusi",
           snapUrl: null,
         });
@@ -203,7 +207,7 @@ export default function FastDonateWizard({
             </h2>
             {step < 4 && (
               <p className="mt-1 text-base text-olive">
-                Langkah {step} dari 3 — selesai dalam hitungan detik.
+                Langkah {step} dari 3 â€” selesai dalam hitungan detik.
               </p>
             )}
           </div>
@@ -292,7 +296,7 @@ export default function FastDonateWizard({
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-olive">
                         <IconMapPin className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">
-                          {c.location} · {pct}% terkumpul
+                          {c.location} Â· {pct}% terkumpul
                         </span>
                       </p>
                     </div>
@@ -382,6 +386,10 @@ export default function FastDonateWizard({
               <button
                 type="button"
                 onClick={() => {
+                  if (!viewer || viewer.role === "guest") {
+                    setError("Login diperlukan untuk mendonasikan barang, makanan, keahlian, atau tenaga.");
+                    return;
+                  }
                   setMode("non_cash");
                   setError("");
                 }}
@@ -580,6 +588,26 @@ export default function FastDonateWizard({
                 className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
               />
             </div>
+
+            {(!viewer || viewer.role === "guest") && mode === "money" && (
+              <div>
+                <label
+                  htmlFor="fast-donor-email"
+                  className="block text-sm font-bold text-evergreen"
+                >
+                  Email Donatur (Wajib untuk donasi tanpa login)
+                </label>
+                <input
+                  id="fast-donor-email"
+                  type="email"
+                  required
+                  value={donorEmail}
+                  onChange={(e) => setDonorEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                />
+              </div>
+            )}
 
             {error && (
               <p className="rounded-xl bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">

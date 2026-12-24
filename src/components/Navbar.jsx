@@ -87,9 +87,15 @@ export default function Navbar({
             onClick={onOpenAuth}
             className="hidden h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-sm font-medium text-cream/90 transition hover:bg-cream/10 hover:text-surface sm:inline-flex"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cream/15 text-xs font-bold text-cream">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-cream/15 text-xs font-bold text-cream">
               {role === "guest" ? (
                 <IconUser className="h-3.5 w-3.5" />
+              ) : user?.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={user?.full_name || "Foto profil"}
+                  className="h-full w-full object-cover"
+                />
               ) : (
                 user?.initials || "AK"
               )}

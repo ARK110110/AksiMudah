@@ -20,6 +20,7 @@ export function normalizeUserProfile(raw) {
     age: raw.age ?? null,
     age_tier: raw.age_tier ?? null,
     role: raw.role || "user",
+    avatar_url: raw.avatar_url || null,
     initials,
     label: raw.label || `${fullName} (${raw.age_tier || raw.role})`,
   };
@@ -45,7 +46,7 @@ export function normalizeCampaign(raw) {
     collected_amount: collected,
     live_collected_amount: collected,
     needs_mentoring: Boolean(raw.needs_mentoring),
-    cover_image: raw.cover_image || "/images/hero-donation.jpg",
+    cover_image: raw.cover_image || raw.image_url || "https://res.cloudinary.com/j3vazowg/image/upload/v1798071115/download_1.jpg",
   };
 }
 

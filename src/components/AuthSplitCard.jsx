@@ -5,13 +5,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { authApi } from "../services/aksimudahApi";
 import { setStoredToken } from "../services/apiClient";
-import { IconBrandMarkDark, IconLock } from "./Icons";
+import { IconBrandMarkDark, IconEye, IconEyeOff, IconLock } from "./Icons";
 
 export default function AuthSplitCard({
   mode = "register",
   onSuccess,
 }) {
   const [loading, setLoading] = useState(false);
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -21,11 +24,13 @@ export default function AuthSplitCard({
     phone: "",
     birth_date: "2006-05-15",
     password: "",
+    confirm_password: "",
   });
 
   const [loginForm, setLoginForm] = useState({
     email: "",
     password: "",
+    confirm_password: "",
   });
 
   const isRegister = mode === "register";
@@ -41,6 +46,10 @@ export default function AuthSplitCard({
     }
     if (registerForm.password.length < 8) {
       setError("Password minimal 8 karakter.");
+      return;
+    }
+    if (registerForm.password !== registerForm.confirm_password) {
+      setError("Konfirmasi password tidak cocok.");
       return;
     }
     if (!registerForm.birth_date) {
@@ -207,20 +216,57 @@ export default function AuthSplitCard({
             </label>
           </div>
 
-          <label className="block text-sm font-semibold text-carbon">
-            Password
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={registerForm.password}
-              onChange={(e) =>
-                setRegisterForm((f) => ({ ...f, password: e.target.value }))
-              }
-              placeholder="Minimal 8 karakter"
-              className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
-            />
-          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-carbon">
+              Password
+              <div className="relative mt-1.5">
+                <input
+                  type={showRegPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  value={registerForm.password}
+                  onChange={(e) =>
+                    setRegisterForm((f) => ({ ...f, password: e.target.value }))
+                  }
+                  placeholder="Minimal 8 karakter"
+                  className="h-11 w-full rounded-xl border border-olive/30 bg-canvas pl-3.5 pr-11 text-sm focus:border-evergreen focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowRegPassword((v) => !v)}
+                  aria-label={showRegPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-olive hover:text-evergreen"
+                >
+                  {showRegPassword ? <IconEyeOff className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
+                </button>
+              </div>
+            </label>
+
+            <label className="block text-sm font-semibold text-carbon">
+              Konfirmasi Password
+              <div className="relative mt-1.5">
+                <input
+                  type={showConfirmPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  value={registerForm.confirm_password}
+                  onChange={(e) =>
+                    setRegisterForm((f) => ({ ...f, confirm_password: e.target.value }))
+                  }
+                  placeholder="Ulangi password"
+                  className="h-11 w-full rounded-xl border border-olive/30 bg-canvas pl-3.5 pr-11 text-sm focus:border-evergreen focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((v) => !v)}
+                  aria-label={showConfirmPassword ? "Sembunyikan konfirmasi password" : "Tampilkan konfirmasi password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-olive hover:text-evergreen"
+                >
+                  {showConfirmPassword ? <IconEyeOff className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
+                </button>
+              </div>
+            </label>
+          </div>
 
           {error && (
             <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
@@ -291,16 +337,26 @@ export default function AuthSplitCard({
 
           <label className="block text-sm font-semibold text-carbon">
             Password
-            <input
-              type="password"
-              required
-              value={loginForm.password}
-              onChange={(e) =>
-                setLoginForm((f) => ({ ...f, password: e.target.value }))
-              }
-              placeholder="••••••••"
-              className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
-            />
+            <div className="relative mt-1.5">
+              <input
+                type={showLoginPassword ? "text" : "password"}
+                required
+                value={loginForm.password}
+                onChange={(e) =>
+                  setLoginForm((f) => ({ ...f, password: e.target.value }))
+                }
+                placeholder="••••••••"
+                className="h-11 w-full rounded-xl border border-olive/30 bg-canvas pl-3.5 pr-11 text-sm focus:border-evergreen focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowLoginPassword((v) => !v)}
+                aria-label={showLoginPassword ? "Sembunyikan password" : "Tampilkan password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-olive hover:text-evergreen"
+              >
+                {showLoginPassword ? <IconEyeOff className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
+              </button>
+            </div>
           </label>
 
           <div className="flex items-center gap-2 rounded-xl border border-olive/20 bg-cream-soft px-3.5 py-2.5 text-xs text-carbon/80">

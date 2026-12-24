@@ -153,8 +153,16 @@ export default function SidebarDrawer({
 
         <div className="mt-6 rounded-2xl border border-cream/20 bg-evergreen-deep p-4">
           <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cream text-sm font-extrabold text-evergreen">
-              {user?.initials || "TP"}
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-cream text-sm font-extrabold text-evergreen">
+              {user?.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={user?.full_name || "Foto profil"}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                user?.initials || "TP"
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-surface">

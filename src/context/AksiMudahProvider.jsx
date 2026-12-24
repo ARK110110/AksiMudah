@@ -34,7 +34,7 @@ import {
   normalizeQualification,
   normalizeReview,
   normalizeUserProfile,
-} from "../utils/adapters";
+} from "/src/utils/adapters.js";
 
 export const GUEST_VIEWER = {
   id: null,
@@ -89,6 +89,7 @@ export default function AksiMudahProvider({ children }) {
   const [reviews, setReviews] = useState([]);
   const [qualifications, setQualifications] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [loadingAuth, setLoadingAuth] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -184,6 +185,7 @@ export default function AksiMudahProvider({ children }) {
   useEffect(() => {
     let active = true;
     async function bootstrap() {
+      setLoadingAuth(true);
       setLoadingData(true);
       try {
         const stored = getStoredToken();
@@ -206,6 +208,7 @@ export default function AksiMudahProvider({ children }) {
         if (!active) return;
         setToken(activeToken);
         setViewer(currentUser);
+        setLoadingAuth(false);
 
         await refreshPublicData(activeToken);
         if (activeToken && currentUser.role !== "guest") {
@@ -219,7 +222,10 @@ export default function AksiMudahProvider({ children }) {
           );
         }
       } finally {
-        if (active) setLoadingData(false);
+        if (active) {
+          setLoadingAuth(false);
+          setLoadingData(false);
+        }
       }
     }
 
@@ -344,11 +350,11 @@ export default function AksiMudahProvider({ children }) {
   );
 
   function openFastDonate(campaign = null) {
-    if (!token || viewer?.role === "guest") {
-      notify("Silakan masuk terlebih dahulu untuk berdonasi.");
-      router.push("/login");
-      return;
-    }
+    // if (!token || viewer?.role === "guest") {
+    //   notify("Silakan masuk terlebih dahulu untuk berdonasi.");
+    //   router.push("/login");
+    //   return;
+    // }
     setFastDonateCampaign(campaign);
     setFastDonateKey((k) => k + 1);
     setFastDonateOpen(true);
@@ -392,13 +398,23 @@ export default function AksiMudahProvider({ children }) {
     router.push("/");
   }
 
-  async function handleUpdateProfile({ full_name, phone }) {
+  async function handleUpdateProfile({ full_name, phone, avatar_url }) {
     if (!token) throw new Error("Silakan masuk terlebih dahulu.");
     setSavingProfile(true);
     try {
-      const res = await authApi.updateMe({ full_name, phone }, token);
-      const updated = normalizeUserProfile(res?.data || res);
-      if (updated) setViewer(updated);
+      const payload = { full_name, phone };
+      if (avatar_url !== undefined) {
+        payload.avatar_url = avatar_url;
+      }
+      const res = await authApi.updateMe(payload, token);
+      const rawUpdated = res?.data?.user || res?.user || res?.data || res;
+      const updated = normalizeUserProfile(rawUpdated);
+      if (updated) {
+        setViewer({
+          ...updated,
+          avatar_url: updated.avatar_url ?? (avatar_url || null),
+        });
+      }
       notify("Profil berhasil diperbarui.");
     } finally {
       setSavingProfile(false);
@@ -530,8 +546,9 @@ export default function AksiMudahProvider({ children }) {
   }
 
   async function handleContributionSubmit(payload) {
-    if (!token) {
-      throw new Error("Silakan masuk terlebih dahulu untuk mengirim kontribusi.");
+    if (payload.mode !== "money" && !token) {
+      router.push("/login");
+      throw new Error("Silakan masuk terlebih dahulu untuk donasi barang, makanan, keahlian, atau tenaga.");
     }
     const res = await contributionsApi.create(
       payload.campaignId,
@@ -539,6 +556,9 @@ export default function AksiMudahProvider({ children }) {
         type: payload.mode === "money" ? "money" : payload.type,
         amount: Math.max(1, Math.round(Number(payload.amount || 1))),
         description: payload.notes || null,
+        donor_name: payload.donorName || undefined,
+        donor_email: payload.donorEmail || undefined,
+        donor_phone: payload.donorPhone || undefined,
       },
       token
     );
@@ -748,6 +768,7 @@ export default function AksiMudahProvider({ children }) {
     reviews,
     qualifications,
     loadingData,
+    loadingAuth,
     savingProfile,
     totalVerifiedFunds,
     activeCampaignCount,
@@ -813,19 +834,19 @@ export default function AksiMudahProvider({ children }) {
           {notice && (
             <div
               role="status"
-              className="mx-auto mt-4 flex max-w-7xl items-start justify-between gap-4 rounded-2xl border border-evergreen/25 bg-surface px-6 py-4 text-base text-evergreen shadow-sm"
+              className="pointer-events-none fixed bottom-5 right-5 z-50 flex max-w-md items-start justify-between gap-4 rounded-2xl border border-evergreen/25 bg-surface px-5 py-4 text-sm text-evergreen shadow-xl"
             >
-              <div className="flex items-start gap-2">
-                <IconShieldCheck className="mt-1 h-5 w-5 shrink-0 text-gold" />
+              <div className="pointer-events-auto flex items-start gap-2.5">
+                <IconShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
                 <span className="font-medium">{notice}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setNotice("")}
                 aria-label="Tutup notifikasi"
-                className="rounded-lg p-1 text-evergreen hover:bg-cream"
+                className="pointer-events-auto rounded-lg p-1 text-evergreen hover:bg-cream"
               >
-                <IconClose className="h-5 w-5" />
+                <IconClose className="h-4 w-4" />
               </button>
             </div>
           )}
