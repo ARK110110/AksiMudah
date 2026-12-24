@@ -13,6 +13,7 @@ interface DbUserRow extends RowDataPacket {
   full_name: string;
   email: string;
   phone: string | null;
+  avatar_url?: string | null;
   password_hash: string;
   birth_date: Date | string;
   role: UserRole;
@@ -31,6 +32,7 @@ function toUserProfile(row: DbUserRow): UserProfile {
     full_name: row.full_name,
     email: row.email,
     phone: row.phone,
+    avatar_url: row.avatar_url ?? null,
     birth_date: birthDateStr,
     age,
     age_tier: age < 17 ? "<17" : "17+",
@@ -67,7 +69,7 @@ export async function register(req: Request, res: Response, next: NextFunction) 
     );
 
     const [rows] = await pool.query<DbUserRow[]>(
-      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+      `select id, full_name, email, phone, avatar_url, password_hash, birth_date, role, created_at
        from \`user\` where id = ? limit 1`,
       [result.insertId]
     );
@@ -85,7 +87,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     const { password } = req.body;
 
     const [rows] = await pool.query<DbUserRow[]>(
-      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+      `select id, full_name, email, phone, avatar_url, password_hash, birth_date, role, created_at
        from \`user\` where email = ? limit 1`,
       [email]
     );
@@ -105,7 +107,7 @@ export async function me(req: Request, res: Response, next: NextFunction) {
   try {
     if (!req.user) return next(fail.unauthorized());
     const [rows] = await pool.query<DbUserRow[]>(
-      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+      `select id, full_name, email, phone, avatar_url, password_hash, birth_date, role, created_at
        from \`user\` where id = ? limit 1`,
       [req.user.id]
     );
@@ -130,6 +132,10 @@ export async function updateMe(req: Request, res: Response, next: NextFunction) 
       sets.push("phone = ?");
       params.push(req.body.phone);
     }
+    if (req.body.avatar_url !== undefined) {
+      sets.push("avatar_url = ?");
+      params.push(req.body.avatar_url);
+    }
 
     if (sets.length > 0) {
       params.push(req.user.id);
@@ -137,7 +143,7 @@ export async function updateMe(req: Request, res: Response, next: NextFunction) 
     }
 
     const [rows] = await pool.query<DbUserRow[]>(
-      `select id, full_name, email, phone, password_hash, birth_date, role, created_at
+      `select id, full_name, email, phone, avatar_url, password_hash, birth_date, role, created_at
        from \`user\` where id = ? limit 1`,
       [req.user.id]
     );
