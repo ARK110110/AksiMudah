@@ -1,17 +1,5 @@
 import { z } from "zod";
 
-export const submitQualificationSchema = z.object({
-  body: z.object({
-    responsibility_answers: z.string().min(10),
-    motivation_reason: z.string().min(10),
-    guarantor_name: z.string().trim().min(2).max(120).optional(),
-    guarantor_phone: z.string().trim().min(6).max(30).optional(),
-    guarantor_relation: z
-      .enum(["orang_tua", "guru_pembimbing", "wali_kelas", "rekan_tim", "kontak_darurat"])
-      .optional(),
-  }),
-});
-
 export const reviewQualificationSchema = z.object({
   body: z.object({
     status: z.enum(["pending", "interview", "approved", "rejected"]),
