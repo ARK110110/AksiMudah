@@ -148,9 +148,14 @@ export async function list(req: Request, res: Response, next: NextFunction) {
 
     if (isPrivileged) {
       const [rows] = await pool.query<RowDataPacket[]>(
-        `select cc.*, u.full_name as donor_name
+        `select
+           cc.*,
+           case
+             when cc.is_anonymous = 1 then 'Anonim'
+             else coalesce(u.full_name, 'Donatur Guest')
+           end as donor_name
          from campaign_contributions cc
-         join \`user\` u on u.id = cc.user_id
+         left join \`user\` u on u.id = cc.user_id
          where cc.campaign_id = ?
          order by cc.created_at desc`,
         [campaignId],
