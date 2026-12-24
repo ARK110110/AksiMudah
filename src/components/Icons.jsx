@@ -1,3 +1,4 @@
+import Image from 'next/image';
 export function IconMenu({ className = "h-5 w-5" }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -185,18 +186,29 @@ export function IconCamera({ className = "h-5 w-5" }) {
   );
 }
 
-export function IconBrandMark({ className = "h-6 w-6" }) {
+export function IconBrandMarkWhite({ className = "h-6 w-6" }) {
   return (
-    <svg className={className} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect width="32" height="32" rx="10" fill="#F4BB35" />
-      <path
-        d="M16 7C11 7 8 11.5 8 16.5C8 20.5 11.5 24 16 24C21 24 24 19.5 24 14.5C24 10.5 21 7 16 7Z"
-        fill="#083E2F"
+    <div className={`relative ${className}`}>
+      <Image
+        src="/images/AksiMudah-Logo-white.png"
+        alt="Logo"
+        fill
+        sizes="(max-width: 768px) 100vw, 25vw"
+        className="object-contain" // Use object-contain so logos don't get cropped
       />
-      <path
-        d="M12 20C14 16 17.5 13 21.5 11.5C20 15.5 17 19 12 20Z"
-        fill="#F2EBCD"
+    </div>
+  );
+}
+export function IconBrandMarkDark({ className = "h-6 w-6" }) {
+  return (
+    <div className={`relative ${className}`}>
+      <Image
+        src="/images/AksiMudah-Logo-dark.png"
+        alt="Logo"
+        fill
+        sizes="(max-width: 768px) 100vw, 25vw"
+        className="object-contain" // Use object-contain so logos don't get cropped
       />
-    </svg>
+    </div>
   );
 }

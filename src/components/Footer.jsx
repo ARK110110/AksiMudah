@@ -1,4 +1,4 @@
-import { IconBrandMark } from "../../src/components/Icons";
+import { IconBrandMarkWhite } from "../../src/components/Icons";
 
 export default function Footer({ onSelectTab, onFastDonate }) {
   return (
@@ -7,8 +7,8 @@ export default function Footer({ onSelectTab, onFastDonate }) {
         <div className="grid gap-8 md:grid-cols-12">
           <div className="space-y-4 md:col-span-6">
             <div className="flex items-center gap-2">
-              <IconBrandMark className="h-8 w-8" />
-              <span className="text-lg font-extrabold text-surface">AksiMudah</span>
+              <IconBrandMarkWhite className="h-8 w-8" />
+              <span className="text-lg font-extrabold text-surface">Aksi<span className="text-[#F4BB35]">Mudah</span></span>
             </div>
             <p className="max-w-sm text-base leading-relaxed text-cream/80">
               Platform donasi dan aksi komunitas yang mudah digunakan dengan bukti penyaluran

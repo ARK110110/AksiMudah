@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  IconBrandMark,
+  IconBrandMarkWhite,
   IconHeart,
   IconMenu,
   IconUser,
@@ -45,7 +45,7 @@ export default function Navbar({
             onClick={() => onSelectTab("landing")}
             className="flex shrink-0 items-center gap-2.5 text-left"
           >
-            <IconBrandMark className="h-8 w-8 shrink-0" />
+            <IconBrandMarkWhite className="h-8 w-8 shrink-0" />
             <span className="font-display text-lg font-bold tracking-tight text-surface">
               Aksi<span className="text-[#F4BB35]">Mudah</span>
             </span>

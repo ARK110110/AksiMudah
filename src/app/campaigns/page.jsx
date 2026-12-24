@@ -61,18 +61,30 @@ export default function CampaignsPage() {
                 className="h-12 w-full rounded-full border border-olive/35 bg-surface pl-10 pr-4 text-base text-carbon focus:border-evergreen focus:outline-none"
               />
             </div>
-            <select
-              aria-label="Filter status kampanye"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-12 rounded-full border border-olive/35 bg-surface px-4 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
-            >
-              <option value="active">Aktif</option>
-              <option value="all">Semua</option>
-              <option value="pending_approval">Menunggu</option>
-              <option value="needs_revision">Perlu Revisi</option>
-              <option value="completed">Selesai</option>
-            </select>
+            <div className="relative inline-block">
+              <select
+                aria-label="Filter status kampanye"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-12 w-44 appearance-none rounded-full border border-olive/35 bg-surface pl-5 pr-11 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none cursor-pointer"
+              >
+                <option value="active">Aktif</option>
+                <option value="all">Semua</option>
+                <option value="pending_approval">Menunggu</option>
+                <option value="needs_revision">Perlu Revisi</option>
+                <option value="completed">Selesai</option>
+              </select>
+
+              <svg
+                className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.5}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
             {isLeaderOrAdmin && (
               <button
                 type="button"

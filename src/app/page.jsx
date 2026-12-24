@@ -42,9 +42,6 @@ export default function LandingPage() {
       <section className="mx-auto max-w-7xl px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-widest text-olive">
-              Aksi Pilihan
-            </p>
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-evergreen sm:text-4xl">
               Kampanye yang Sedang Berjalan
             </h2>

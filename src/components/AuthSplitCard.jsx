@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { authApi } from "../services/aksimudahApi";
 import { setStoredToken } from "../services/apiClient";
-import { IconBrandMark, IconLock } from "./Icons";
+import { IconBrandMarkDark, IconLock } from "./Icons";
 
 export default function AuthSplitCard({
   mode = "register",
@@ -119,7 +119,7 @@ export default function AuthSplitCard({
       {/* <div className="relative z-10 mt-8 overflow-hidden rounded-2xl border border-cream/20 bg-evergreen-deep/40 shadow-xl"> */}
         <div className="relative h-full w-full rounded-2xl border border-cream/20 bg-evergreen-deep/40 shadow-xl overflow-hidden mt-8">
           <Image
-            src="/images/aksimudah-showcase2.jpg"
+            src="https://res.cloudinary.com/j3vazowg/image/upload/v1798071115/download_1.jpg"
             alt="Ilustrasi kolaborasi donasi dan penyaluran komunitas AksiMudah"
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -135,7 +135,7 @@ export default function AuthSplitCard({
     <div className="flex h-full flex-col justify-center px-2 py-4 sm:px-8 lg:px-12">
       <div className="mx-auto w-full max-w-lg space-y-6">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <IconBrandMark className="h-8 w-8 shrink-0" />
+          <IconBrandMarkDark className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-bold tracking-tight text-evergreen">
             Aksi<span className="text-gold">Mudah</span>
           </span>
@@ -161,7 +161,7 @@ export default function AuthSplitCard({
                 onChange={(e) =>
                   setRegisterForm((f) => ({ ...f, full_name: e.target.value }))
                 }
-                placeholder="Muhammad Arkaan Hakim"
+                placeholder="John Doe"
                 className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
               />
             </label>
@@ -189,7 +189,7 @@ export default function AuthSplitCard({
                 onChange={(e) =>
                   setRegisterForm((f) => ({ ...f, email: e.target.value }))
                 }
-                placeholder="nama@email.com"
+                placeholder="john@email.com"
                 className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
               />
             </label>
@@ -243,7 +243,7 @@ export default function AuthSplitCard({
         </form>
 
         <p className="text-center text-sm text-carbon/75">
-          Already have an account?{" "}
+          Sudah punya akun?{" "}
           <Link
             href="/login"
             className="font-bold text-evergreen underline decoration-gold decoration-2 underline-offset-4"
@@ -259,7 +259,7 @@ export default function AuthSplitCard({
     <div className="flex h-full flex-col justify-center px-2 py-4 sm:px-8 lg:px-12">
       <div className="mx-auto w-full max-w-md space-y-6">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <IconBrandMark className="h-8 w-8 shrink-0" />
+          <IconBrandMarkDark className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-bold tracking-tight text-evergreen">
             Aksi<span className="text-gold">Mudah</span>
           </span>
@@ -284,7 +284,7 @@ export default function AuthSplitCard({
               onChange={(e) =>
                 setLoginForm((f) => ({ ...f, email: e.target.value }))
               }
-              placeholder="nama@email.com"
+              placeholder="john@email.com"
               className="mt-1.5 h-11 w-full rounded-xl border border-olive/30 bg-canvas px-3.5 text-sm focus:border-evergreen focus:outline-none"
             />
           </label>
@@ -331,7 +331,7 @@ export default function AuthSplitCard({
         </form>
 
         <p className="text-center text-sm text-carbon/75">
-          Doesn&apos;t have an account?{" "}
+          Belum punya akun?{" "}
           <Link
             href="/register"
             className="font-bold text-evergreen underline decoration-gold decoration-2 underline-offset-4"

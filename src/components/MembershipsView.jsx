@@ -36,8 +36,8 @@ export default function MembershipsView({
   const myMemberships = memberships.filter((m) => m.user_id === viewer.userId);
 
   return (
-    <div className="w-full justify-center flex my-6">
-      <section className="space-y-6 max-w-250 items-center">
+    <div className="w-full flex justify-between">
+      <section className="space-y-6 w-full items-center">
         <div>
           <h2 className="text-3xl font-extrabold text-evergreen">
             Keanggotaan Tim Saya

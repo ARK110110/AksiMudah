@@ -115,14 +115,14 @@ export default function CampaignCard({
             type="button"
             disabled={campaign.status !== "active"}
             onClick={() => onDonate(campaign)}
-            className="flex h-12 flex-1 items-center justify-center rounded-full bg-gold px-4 text-base font-bold text-carbon transition hover:bg-gold-hover disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex h-12 flex-1 items-center justify-center rounded-2xl bg-gold px-4 text-base font-bold text-carbon transition hover:bg-gold-hover disabled:cursor-not-allowed disabled:opacity-45"
           >
             Donasi
           </button>
           <button
             type="button"
             onClick={() => onSelect(campaign)}
-            className="flex h-12 items-center justify-center rounded-full border-2 border-evergreen/25 bg-surface px-6 text-base font-bold text-evergreen transition hover:border-evergreen hover:bg-canvas"
+            className="flex h-12 items-center justify-center rounded-2xl border-2 border-evergreen/25 bg-surface px-6 text-base font-bold text-evergreen transition hover:border-evergreen hover:bg-canvas"
           >
             Detail
           </button>

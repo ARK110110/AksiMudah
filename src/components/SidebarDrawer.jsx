@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import {
   IconAward,
-  IconBrandMark,
+  IconBrandMarkWhite,
   IconChevronRight,
   IconClose,
   IconCompass,
@@ -86,7 +86,7 @@ export default function SidebarDrawer({
         <div className="space-y-6">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <IconBrandMark className="h-8 w-8 shrink-0" />
+              <IconBrandMarkWhite className="h-8 w-8 shrink-0" />
               <p className="text-lg font-extrabold text-surface">AksiMudah</p>
             </div>
             <button
