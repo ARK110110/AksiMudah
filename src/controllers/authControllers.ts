@@ -53,12 +53,17 @@ export async function register(req: Request, res: Response, next: NextFunction) 
     const { full_name, phone, password, birth_date } = req.body;
     const email = String(req.body.email).toLowerCase();
 
-    const [existing] = await pool.query<RowDataPacket[]>(
+const [existing] = await pool.query<RowDataPacket[]>(
       "select id from `user` where email = ? limit 1",
       [email]
     );
     if (existing.length > 0) throw fail.conflict("Email sudah terdaftar");
 
+    const age = calculateAge(String(birth_date));
+    if (age < 13) {
+      throw fail.forbidden("Minimal usia untuk mendaftar adalah 13 tahun");
+    }
+    
     const passwordHash = await bcrypt.hash(password, 10);
     const [result] = await pool.query<ResultSetHeader>(
       `insert into \`user\` (full_name, email, phone, password_hash, birth_date, role)
