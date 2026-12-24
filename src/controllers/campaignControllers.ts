@@ -141,6 +141,9 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     if (userRows.length === 0) throw fail.notFound("User tidak ditemukan");
 
     const age = calculateAge(userRows[0].birth_date as Date | string);
+    if (age < 13) {
+      throw fail.forbidden("Minimal usia untuk membuat kampanye adalah 13 tahun");
+    }
     const { needsMentoring, initialStatus } = evaluateCampaignLimits(age, input.target_amount);
 
     const [result] = await pool.query<ResultSetHeader>(
