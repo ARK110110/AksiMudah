@@ -172,15 +172,41 @@ export async function list(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+async function assertCanContributeNonMoney(
+  campaignId: number,
+  userId: number,
+  role: string,
+) {
+  if (role === "admin") return;
+
+  const [campaigns] = await pool.query<RowDataPacket[]>(
+    "select leader_id from campaigns where id = ? limit 1",
+    [campaignId],
+  );
+  if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+  if (Number(campaigns[0].leader_id) === userId) return;
+
+  const [members] = await pool.query<RowDataPacket[]>(
+    "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
+    [campaignId, userId],
+  );
+  if (members.length === 0 || members[0].status !== "approved") {
+    throw fail.forbidden(
+      "Hanya anggota tim yang sudah approved atau leader yang diizinkan untuk kontribusi non-uang",
+    );
+  }
+}
+
 export async function create(req: Request, res: Response, next: NextFunction) {
   try {
-    if (!req.user) return next(fail.unauthorized());
     const campaignId = Number(req.params.id);
-    const userId = req.user.id;
     const input = req.body as {
       type: "money" | "goods" | "skill" | "labor";
       amount: number;
       description?: string | null;
+      donor_name?: string;
+      donor_email?: string;
+      donor_phone?: string | null;
     };
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
@@ -189,26 +215,9 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
-    const [users] = await pool.query<RowDataPacket[]>(
-      "select full_name, email, phone from `user` where id = ? limit 1",
-      [userId],
-    );
-    if (users.length === 0) throw fail.notFound("User tidak ditemukan");
-
     if (input.type !== "money") {
-      const isPrivileged =
-        req.user.role === "admin" || Number(campaigns[0].leader_id) === userId;
-      if (!isPrivileged) {
-        const [members] = await pool.query<RowDataPacket[]>(
-          "select status from campaign_members where campaign_id = ? and user_id = ? limit 1",
-          [campaignId, userId],
-        );
-        if (members.length === 0 || members[0].status !== "approved") {
-          throw fail.forbidden(
-            "Untuk kontribusi barang, keahlian, atau tenaga, Anda harus bergabung dan disetujui di tim kampanye terlebih dahulu.",
-          );
-        }
-      }
+      if (!req.user) return next(fail.unauthorized());
+      await assertCanContributeNonMoney(campaignId, req.user.id, req.user.role);
 
       const [result] = await pool.query<ResultSetHeader>(
         `insert into campaign_contributions
@@ -216,7 +225,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
          values (?, ?, ?, ?, ?, 'pledged')`,
         [
           campaignId,
-          userId,
+          req.user.id,
           input.type,
           input.amount,
           input.description ?? null,
@@ -231,17 +240,40 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         .json({ success: true, data: { contribution: rows[0], snap: null } });
     }
 
+    let userId: number | null = null;
+    let customer = {
+      firstName: input.donor_name?.trim() || "Donatur AksiMudah",
+      email: input.donor_email?.trim() || "",
+      phone: input.donor_phone ?? null,
+    };
+
+    if (req.user) {
+      userId = req.user.id;
+      const [users] = await pool.query<RowDataPacket[]>(
+        "select full_name, email, phone from `user` where id = ? limit 1",
+        [userId],
+      );
+      if (users.length === 0) throw fail.notFound("User tidak ditemukan");
+      customer = {
+        firstName: (users[0].full_name as string) || customer.firstName,
+        email: (users[0].email as string) || customer.email,
+        phone: (users[0].phone as string | null) ?? customer.phone,
+      };
+    }
+
+    if (!customer.email) {
+      throw fail.badRequest(
+        "Email donatur wajib diisi untuk donasi tanpa login",
+      );
+    }
+
     const orderId = `AKSI-${campaignId}-${Date.now()}-${crypto
       .randomBytes(3)
       .toString("hex")}`;
     const snap = await createMidtransSnapTransaction({
       orderId,
       grossAmount: input.amount,
-      customer: {
-        firstName: users[0].full_name as string,
-        email: users[0].email as string,
-        phone: (users[0].phone as string | null) ?? null,
-      },
+      customer,
       itemName: `Donasi ${campaigns[0].title as string}`,
     });
 
