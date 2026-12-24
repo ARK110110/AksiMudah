@@ -35,7 +35,7 @@ function toUserProfile(row: DbUserRow): UserProfile {
     avatar_url: row.avatar_url ?? null,
     birth_date: birthDateStr,
     age,
-    age_tier: age < 17 ? "<17" : "17+",
+    age_tier: age < 18 ? "<18" : "18+",
     role: row.role,
     created_at:
       row.created_at instanceof Date

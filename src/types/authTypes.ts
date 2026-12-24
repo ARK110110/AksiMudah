@@ -1,5 +1,7 @@
 import type { UserRole } from "../middlewares/authMiddleware.ts";
 
+export type AgeTier = "<18" | "18+";
+
 export interface UserProfile {
   id: number;
   full_name: string;
@@ -8,7 +10,7 @@ export interface UserProfile {
   avatar_url: string | null;
   birth_date: string;
   age: number;
-  age_tier: "<17" | "17+";
+  age_tier: AgeTier;
   role: UserRole;
   created_at: string;
 }
