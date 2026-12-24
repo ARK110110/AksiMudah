@@ -21,7 +21,7 @@ export const reviewQualificationSchema = z.object({
   body: z.object({
     status: z.enum(["pending", "interview", "approved", "rejected"]),
     verification_note: z.string().trim().max(2000).nullable().optional(),
-    interview_date: z.string().datetime().nullable().optional(),
+    interview_date: z.string().datetime({ offset: true }).nullable().optional(),
   }),
   params: z.object({
     id: z.coerce.number().int().positive(),

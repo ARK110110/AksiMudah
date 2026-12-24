@@ -124,8 +124,11 @@ export async function review(req: Request, res: Response, next: NextFunction) {
         ? toMySQLDatetime(input.interview_date)
         : null;
     } else if (input.status === "interview" && !current.interview_date) {
-      const autoDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-      autoDate.setUTCHours(3, 0, 0, 0); // 10:00 WIB
+      const WIB_MS = 7 * 60 * 60 * 1000;
+      const wib = new Date(Date.now() + WIB_MS);
+      wib.setUTCDate(wib.getUTCDate() + 2);
+      wib.setUTCHours(10, 0, 0, 0);
+      const autoDate = new Date(wib.getTime() - WIB_MS);
       nextInterviewDate = toMySQLDatetime(autoDate.toISOString());
     }
 
