@@ -10,6 +10,7 @@ interface CampaignRow extends RowDataPacket {
   leader_id: number;
   category_id: number;
   title: string;
+  cover_image: string | null;
   beneficiary_name: string;
   location: string;
   description: string;
@@ -90,7 +91,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
     const sql = `
       select
         c.id, c.leader_id, c.category_id, cat.name as category_name,
-        c.title, c.beneficiary_name, c.location, c.description,
+        c.title, c.cover_image, c.beneficiary_name, c.location, c.description,
         c.target_amount,
         coalesce(sum_v.verified_money, 0) as collected_amount,
         c.leader_contact, c.needs_mentoring, c.status, c.created_at
@@ -148,13 +149,14 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
     const [result] = await pool.query<ResultSetHeader>(
       `insert into campaigns
-        (leader_id, category_id, title, beneficiary_name, location, description,
+        (leader_id, category_id, title, cover_image, beneficiary_name, location, description,
          target_amount, collected_amount, leader_contact, group_link, needs_mentoring, status)
-       values (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+       values (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
       [
         leaderId,
         input.category_id,
         input.title,
+        input.cover_image ?? null,
         input.beneficiary_name,
         input.location,
         input.description,
@@ -193,6 +195,10 @@ export async function update(req: Request, res: Response, next: NextFunction) {
     if (input.group_link !== undefined) {
       sets.push("group_link = ?");
       params.push(input.group_link);
+    }
+    if (input.cover_image !== undefined) {
+      sets.push("cover_image = ?");
+      params.push(input.cover_image);
     }
 
     if (sets.length > 0) {
