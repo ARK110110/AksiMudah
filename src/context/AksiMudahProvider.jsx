@@ -327,7 +327,11 @@ export default function AksiMudahProvider({ children }) {
   );
   const pendingModerationCount = useMemo(
     () =>
-      campaigns.filter((c) => c.status === "pending_approval").length +
+      campaigns.filter(
+        (c) =>
+          c.status === "pending_approval" &&
+          (viewer?.role === "admin" || Number(c.leader_id) === Number(viewer?.userId))
+      ).length +
       (viewer?.role === "admin"
         ? qualifications.filter((q) => q.status === "pending").length
         : 0),
@@ -569,8 +573,7 @@ export default function AksiMudahProvider({ children }) {
       }
       return freshContrib;
     } catch (err) {
-      notify(err?.message || "Gagal menyinkronkan status pembayaran.");
-      return null;
+      throw err;
     }
   }
 
@@ -790,7 +793,7 @@ export default function AksiMudahProvider({ children }) {
           />
         )}
 
-        <main className={`w-full flex-1 ${isAuthPage ? "" : "space-y-10 pb-12 mb-[60vh]"}`}>
+        <main className={`w-full flex-1 ${isAuthPage ? "" : "min-h-[calc(100dvh-4rem)] space-y-10 pb-12"}`}>
           {notice && (
             <div
               role="status"
@@ -815,7 +818,7 @@ export default function AksiMudahProvider({ children }) {
         </main>
 
         {!isAuthPage && (
-          <Footer onSelectTab={navigateTab} onFastDonate={() => openFastDonate(null)} />
+          <Footer role={viewer?.role} onSelectTab={navigateTab} onFastDonate={() => openFastDonate(null)} />
         )}
 
         <CampaignDetailDrawer

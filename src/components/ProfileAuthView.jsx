@@ -260,12 +260,6 @@ export default function ProfileAuthView({
               >
                 {busy ? "Menyimpan..." : "Simpan Profil"}
               </button>
-              <Link
-                href="/dashboard"
-                className="rounded-full border border-evergreen/25 px-5 py-3 text-sm font-bold text-evergreen hover:bg-cream"
-              >
-                Buka Dashboard
-              </Link>
             </div>
           </form>
         </div>
