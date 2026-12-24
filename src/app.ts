@@ -1,7 +1,7 @@
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type Request, type Response } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { AppError } from "./utils/fail.ts";
+import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.ts";
 import { authRouter, userRouter } from "./routes/authRoutes.ts";
 import { leaderQualificationsRouter } from "./routes/leaderQualificationRoutes.ts";
 import { categoriesRouter } from "./routes/categoryRoutes.ts";
@@ -46,40 +46,8 @@ app.use("/api/campaigns", reviewsRouter);
 app.use("/api/my-memberships", myMembershipsRouter);
 app.use("/api/payments", paymentsRouter);
 
-app.use((_req: Request, res: Response) => {
-  res.status(404).json({
-    success: false,
-    code: "NOT_FOUND",
-    message: "Endpoint tidak ditemukan",
-  });
-});
-
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof AppError) {
-    return res.status(err.statusCode).json({
-      success: false,
-      code: err.code,
-      message: err.message,
-      ...(err.details !== undefined ? { details: err.details } : {}),
-    });
-  }
-
-  const multerErr = err as { code?: string; message?: string };
-  if (multerErr?.code === "LIMIT_FILE_SIZE") {
-    return res.status(400).json({
-      success: false,
-      code: "FILE_TOO_LARGE",
-      message: "Ukuran file maksimal 5MB",
-    });
-  }
-
-  console.error("[ERROR]", err);
-  res.status(500).json({
-    success: false,
-    code: "INTERNAL_SERVER_ERROR",
-    message: "Terjadi kesalahan pada server",
-  });
-});
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 const port = Number(process.env.PORT || 4000);
 app.listen(port, () => {
