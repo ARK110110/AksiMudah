@@ -61,7 +61,18 @@ const [existing] = await pool.query<RowDataPacket[]>(
     );
     if (existing.length > 0) throw fail.conflict("Email sudah terdaftar");
 
+    const parsedBirthDate = new Date(`${birth_date}T00:00:00Z`);
+    if (
+      Number.isNaN(parsedBirthDate.getTime()) ||
+      parsedBirthDate.toISOString().slice(0, 10) !== birth_date
+    ) {
+      throw fail.badRequest("Tanggal lahir tidak valid");
+    }
+
     const age = calculateAge(String(birth_date));
+    if (age > 100) {
+      throw fail.badRequest("Tahun lahir tidak valid. Usia maksimal 100 tahun");
+    }
     if (age < 13) {
       throw fail.forbidden("Minimal usia untuk mendaftar adalah 13 tahun");
     }

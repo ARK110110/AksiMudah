@@ -115,7 +115,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
         c.title, c.cover_image, c.beneficiary_name, c.location, c.description,
         c.target_amount,
         coalesce(sum_v.verified_money, 0) as collected_amount,
-        c.needs_mentoring, c.status, c.created_at,
+        c.needs_mentoring, c.status, c.created_at, c.allowed_goods_categories,
         u.full_name as leader_name, u.avatar_url as leader_avatar_url,
         (
           select count(*) from campaign_members
@@ -183,8 +183,8 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     const [result] = await pool.query<ResultSetHeader>(
       `insert into campaigns
         (leader_id, category_id, title, cover_image, beneficiary_name, location, description,
-         target_amount, collected_amount, leader_contact, group_link, needs_mentoring, status)
-       values (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+         target_amount, collected_amount, leader_contact, group_link, needs_mentoring, status, allowed_goods_categories)
+       values (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
       [
         leaderId,
         input.category_id,
@@ -198,6 +198,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         input.group_link ?? null,
         needsMentoring ? 1 : 0,
         initialStatus,
+        input.allowed_goods_categories?.join(",") ?? null,
       ]
     );
 

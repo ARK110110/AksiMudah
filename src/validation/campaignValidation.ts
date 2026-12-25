@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GOODS_CATEGORIES } from "./contributionValidation.ts";
 
 export const listCampaignsSchema = z.object({
   body: z.object({}).optional(),
@@ -27,6 +28,7 @@ export const createCampaignSchema = z.object({
     target_amount: z.coerce.number().int().nonnegative(),
     leader_contact: z.string().trim().min(6).max(30),
     group_link: z.string().trim().url().max(255).nullable().optional(),
+    allowed_goods_categories: z.array(z.enum(GOODS_CATEGORIES)).min(1).nullable().optional(),
   }),
   params: z.object({}).optional(),
   query: z.object({}).optional(),

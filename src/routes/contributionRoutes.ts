@@ -35,6 +35,14 @@ campaignContributionsRouter.patch(
   contribController.verify,
 );
 
+campaignContributionsRouter.delete(
+  "/:id/contributions/:contribId",
+  requireAuth,
+  requireCampaignOwner,
+  validate(verifyContributionSchema),
+  contribController.remove,
+);
+
 paymentsRouter.post(
   "/midtrans/notification",
   contribController.midtransNotification,

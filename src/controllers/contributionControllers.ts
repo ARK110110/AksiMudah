@@ -219,10 +219,11 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       donor_email?: string;
       donor_phone?: string | null;
       is_anonymous?: boolean;
+      goods_category?: string;
     };
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
-      "select id, title, leader_id, status from campaigns where id = ? limit 1",
+      "select id, title, leader_id, status, leader_contact, group_link, allowed_goods_categories from campaigns where id = ? limit 1",
       [campaignId],
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
@@ -235,10 +236,20 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       if (!req.user) return next(fail.unauthorized());
       await assertCanContributeNonMoney(campaignId, req.user.id, req.user.role);
 
+      const goodsCategory = input.type === "goods" ? (input.goods_category ?? null) : null;
+      const allowed = campaigns[0].allowed_goods_categories as string | null;
+      if (
+        input.type === "goods" &&
+        allowed &&
+        (!goodsCategory || !allowed.split(",").includes(goodsCategory))
+      ) {
+        throw fail.badRequest("Kategori barang ini tidak diterima oleh kampanye");
+      }
+
       const [result] = await pool.query<ResultSetHeader>(
         `insert into campaign_contributions
-          (campaign_id, user_id, type, amount, description, status, is_anonymous)
-         values (?, ?, ?, ?, ?, 'pledged', ?)`,
+          (campaign_id, user_id, type, amount, description, status, is_anonymous, goods_category)
+         values (?, ?, ?, ?, ?, 'pledged', ?, ?)`,
         [
           campaignId,
           req.user.id,
@@ -246,15 +257,20 @@ export async function create(req: Request, res: Response, next: NextFunction) {
           input.amount,
           input.description ?? null,
           input.is_anonymous ? 1 : 0,
+          goodsCategory,
         ],
       );
       const [rows] = await pool.query<RowDataPacket[]>(
         "select * from campaign_contributions where id = ? limit 1",
         [result.insertId],
       );
+      const contact = {
+        leader_contact: campaigns[0].leader_contact as string,
+        group_link: campaigns[0].group_link as string | null,
+      };
       return res
         .status(201)
-        .json({ success: true, data: { contribution: rows[0], snap: null } });
+        .json({ success: true, data: { contribution: rows[0], snap: null, contact } });
     }
 
     let userId: number | null = null;
@@ -352,6 +368,25 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
       [contribId],
     );
     res.json({ success: true, data: updated[0] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function remove(req: Request, res: Response, next: NextFunction) {
+  try {
+    const campaignId = Number(req.params.id);
+    const contribId = Number(req.params.contribId);
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `delete from campaign_contributions
+       where id = ? and campaign_id = ? and type = 'goods' and status = 'pledged'`,
+      [contribId, campaignId],
+    );
+    if (result.affectedRows === 0) {
+      throw fail.badRequest("Hanya donasi barang yang belum diverifikasi yang bisa dihapus");
+    }
+    res.json({ success: true, data: { id: contribId } });
   } catch (err) {
     next(err);
   }
