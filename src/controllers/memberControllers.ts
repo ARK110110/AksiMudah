@@ -11,26 +11,40 @@ export async function requestJoin(req: Request, res: Response, next: NextFunctio
     const donationPlan = req.body.donation_plan;
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
-      "select id from campaigns where id = ? limit 1",
+      "select id, status from campaigns where id = ? limit 1",
       [campaignId]
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
     const [existing] = await pool.query<RowDataPacket[]>(
-      "select id from campaign_members where campaign_id = ? and user_id = ? limit 1",
+      "select id, status from campaign_members where campaign_id = ? and user_id = ? limit 1",
       [campaignId, userId]
     );
-    if (existing.length > 0) throw fail.conflict("Anda sudah mengajukan keanggotaan di kampanye ini");
+    if (campaigns[0].status !== "active") {
+      throw fail.badRequest("Pengajuan hanya untuk kampanye aktif");
+    }
+    if (existing.length > 0 && existing[0].status !== "rejected") {
+      throw fail.conflict("Anda sudah mengajukan keanggotaan di kampanye ini");
+    }
 
-    const [result] = await pool.query<ResultSetHeader>(
-      `insert into campaign_members (campaign_id, user_id, donation_plan, status)
-       values (?, ?, ?, 'requested')`,
-      [campaignId, userId, donationPlan]
-    );
+    let memberId: number = existing[0]?.id;
+    if (memberId) {
+      await pool.query(
+        "update campaign_members set donation_plan = ?, status = 'requested' where id = ?",
+        [donationPlan, memberId]
+      );
+    } else {
+      const [result] = await pool.query<ResultSetHeader>(
+        `insert into campaign_members (campaign_id, user_id, donation_plan, status)
+         values (?, ?, ?, 'requested')`,
+        [campaignId, userId, donationPlan]
+      );
+      memberId = result.insertId;
+    }
 
     const [rows] = await pool.query<RowDataPacket[]>(
       "select * from campaign_members where id = ? limit 1",
-      [result.insertId]
+      [memberId]
     );
     res.status(201).json({ success: true, data: rows[0] });
   } catch (err) {

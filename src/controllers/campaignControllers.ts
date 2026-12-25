@@ -27,18 +27,32 @@ async function fetchCampaignById(campaignId: number, user?: JwtUserPayload) {
   const [rows] = await pool.query<CampaignRow[]>(
     `select
       c.*, cat.name as category_name,
+      u.full_name as leader_name, u.avatar_url as leader_avatar_url,
+        (
+          select count(*) from campaign_members
+          where campaign_id = c.id and status = 'approved'
+        ) as members_count,
       coalesce((
         select sum(amount) from campaign_contributions
         where campaign_id = c.id and type = 'money' and status = 'verified'
       ), 0) as live_collected_amount
      from campaigns c
      join categories cat on cat.id = c.category_id
+     join \`user\` u on u.id = c.leader_id
      where c.id = ? limit 1`,
     [campaignId]
   );
   if (rows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
 
   const campaign = rows[0];
+  if (
+    campaign.status !== "active" &&
+    campaign.status !== "completed" &&
+    user?.role !== "admin" &&
+    user?.id !== campaign.leader_id
+  ) {
+    throw fail.notFound("Kampanye tidak ditemukan");
+  }
   let canSeeGroupLink = false;
 
   if (user) {
@@ -60,6 +74,7 @@ async function fetchCampaignById(campaignId: number, user?: JwtUserPayload) {
     ...rest,
     collected_amount: Number((campaign as RowDataPacket).live_collected_amount ?? 0),
     group_link: canSeeGroupLink ? group_link : null,
+    leader_contact: canSeeGroupLink ? campaign.leader_contact : null,
   };
 }
 
@@ -88,15 +103,27 @@ export async function list(req: Request, res: Response, next: NextFunction) {
       params.push(q, q, q);
     }
 
+    // Publik hanya melihat kampanye aktif/selesai; leader juga melihat miliknya.
+    if (req.user?.role !== "admin") {
+      wheres.push("(c.status in ('active', 'completed') or c.leader_id = ?)");
+      params.push(req.user?.id ?? 0);
+    }
+
     const sql = `
       select
         c.id, c.leader_id, c.category_id, cat.name as category_name,
         c.title, c.cover_image, c.beneficiary_name, c.location, c.description,
         c.target_amount,
         coalesce(sum_v.verified_money, 0) as collected_amount,
-        c.leader_contact, c.needs_mentoring, c.status, c.created_at
+        c.needs_mentoring, c.status, c.created_at,
+        u.full_name as leader_name, u.avatar_url as leader_avatar_url,
+        (
+          select count(*) from campaign_members
+          where campaign_id = c.id and status = 'approved'
+        ) as members_count
       from campaigns c
       join categories cat on cat.id = c.category_id
+      join \`user\` u on u.id = c.leader_id
       left join (
         select campaign_id, sum(amount) as verified_money
         from campaign_contributions
@@ -144,6 +171,12 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     const age = calculateAge(userRows[0].birth_date as Date | string);
     if (age < 13) {
       throw fail.forbidden("Minimal usia untuk membuat kampanye adalah 13 tahun");
+    }
+    const targetCap = age < 18 ? 2_000_000 : 50_000_000;
+    if (input.target_amount > targetCap) {
+      throw fail.badRequest(
+        `Target kampanye maksimal Rp ${targetCap.toLocaleString("id-ID")} untuk usia Anda`
+      );
     }
     const { needsMentoring, initialStatus } = evaluateCampaignLimits(age, input.target_amount);
 
@@ -204,6 +237,26 @@ export async function update(req: Request, res: Response, next: NextFunction) {
     if (sets.length > 0) {
       params.push(campaignId);
       await pool.query(`update campaigns set ${sets.join(", ")} where id = ?`, params);
+    }
+
+    const data = await fetchCampaignById(campaignId, req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resubmit(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const campaignId = Number(req.params.id);
+
+    const [result] = await pool.query<ResultSetHeader>(
+      "update campaigns set status = 'pending_approval' where id = ? and status = 'needs_revision'",
+      [campaignId]
+    );
+    if (result.affectedRows === 0) {
+      throw fail.badRequest("Hanya kampanye berstatus Perlu Revisi yang bisa diajukan ulang");
     }
 
     const data = await fetchCampaignById(campaignId, req.user);

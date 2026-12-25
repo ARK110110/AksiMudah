@@ -9,7 +9,7 @@ export const listContributionsSchema = z.object({
 export const createContributionSchema = z.object({
   body: z.object({
     type: z.enum(["money", "goods", "skill", "labor"]),
-    amount: z.coerce.number().int().positive(),
+    amount: z.coerce.number().int().positive().min(1000),
     description: z.string().trim().max(1000).nullable().optional(),
     donor_name: z.string().trim().min(2).max(120).optional(),
     donor_email: z.string().trim().email().max(120).optional(),

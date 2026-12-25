@@ -9,8 +9,7 @@ import {
   getMidtransTransactionStatus,
 } from "../config/midtrans.ts";
 import {
-  isMidtransPaid,
-  mapMidtransToContributionStatus,
+  isMidtransPaid
 } from "../utils/midtransStatus.ts";
 
 const NOT_FINAL_PAID = ["pending", "authorize"];
@@ -152,7 +151,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
            cc.*,
            case
              when cc.is_anonymous = 1 then 'Anonim'
-             else coalesce(u.full_name, 'Donatur Guest')
+             else coalesce(u.full_name, cc.donor_name, 'Donatur Guest')
            end as donor_name
          from campaign_contributions cc
          left join \`user\` u on u.id = cc.user_id
@@ -167,9 +166,10 @@ export async function list(req: Request, res: Response, next: NextFunction) {
       `select
          cc.id, cc.campaign_id, cc.type, cc.amount, cc.description,
          cc.status, cc.is_anonymous, cc.created_at,
+         case when cc.is_anonymous = 1 then null else cc.user_id end as user_id,
          case
            when cc.is_anonymous = 1 then 'Anonim'
-           else coalesce(u.full_name, 'Anonim')
+           else coalesce(u.full_name, cc.donor_name, 'Anonim')
          end as donor_name
        from campaign_contributions cc
        left join \`user\` u on u.id = cc.user_id
@@ -222,10 +222,14 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     };
 
     const [campaigns] = await pool.query<RowDataPacket[]>(
-      "select id, title, leader_id from campaigns where id = ? limit 1",
+      "select id, title, leader_id, status from campaigns where id = ? limit 1",
       [campaignId],
     );
     if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+    if (campaigns[0].status !== "active") {
+      throw fail.badRequest("Kampanye belum aktif atau sudah selesai");
+    }
 
     if (input.type !== "money") {
       if (!req.user) return next(fail.unauthorized());
@@ -292,11 +296,12 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
     const [result] = await pool.query<ResultSetHeader>(
       `insert into campaign_contributions
-        (campaign_id, user_id, type, amount, description, status, midtrans_order_id, payment_status, snap_token, is_anonymous)
-       values (?, ?, 'money', ?, ?, 'pledged', ?, 'pending', ?, ?)`,
+        (campaign_id, user_id, donor_name, type, amount, description, status, midtrans_order_id, payment_status, snap_token, is_anonymous)
+       values (?, ?, ?, 'money', ?, ?, 'pledged', ?, 'pending', ?, ?)`,
       [
         campaignId,
         userId,
+        input.is_anonymous ? null : input.donor_name?.trim() || null,
         input.amount,
         input.description ?? null,
         orderId,
@@ -325,10 +330,13 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
     const contribId = Number(req.params.contribId);
 
     const [rows] = await pool.query<RowDataPacket[]>(
-      "select id, status from campaign_contributions where id = ? and campaign_id = ? limit 1",
+      "select id, status, payment_status from campaign_contributions where id = ? and campaign_id = ? limit 1",
       [contribId, campaignId],
     );
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
+    if (REVERSED.includes(rows[0].payment_status)) {
+      throw fail.badRequest("Pembayaran sudah dibatalkan, tidak bisa diverifikasi");
+    }
 
     await pool.query(
       `update campaign_contributions
