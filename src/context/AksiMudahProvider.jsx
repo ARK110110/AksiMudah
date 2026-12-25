@@ -420,6 +420,7 @@ export default function AksiMudahProvider({ children }) {
         leader_contact: payload.leader_contact,
         group_link: payload.group_link || null,
         allowed_goods_categories: payload.allowed_goods_categories,
+        needs_mentoring: payload.needs_mentoring,
       },
       token
     );

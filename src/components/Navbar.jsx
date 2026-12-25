@@ -10,7 +10,7 @@ import {
 const TOP_LINKS = [
   { id: "catalog", label: "Kampanye" },
   { id: "memberships", label: "Keanggotaan" },
-  { id: "qualification", label: "Jadi Leader" },
+  { id: "qualification", label: "Jadi Leader", hideForAdmin: true },
   { id: "dashboard", label: "Dashboard", privilegedOnly: true },
 ];
 
@@ -24,8 +24,13 @@ export default function Navbar({
   pendingBadgeCount = 0,
 }) {
   const role = user?.role || "guest";
-  const isPrivileged = role === "team_leader" || role === "admin";
-  const visibleLinks = TOP_LINKS.filter((link) => !link.privilegedOnly || isPrivileged);
+  const isAdmin = role === "admin";
+  const isPrivileged = role === "team_leader" || isAdmin;
+  const visibleLinks = TOP_LINKS.filter((link) => {
+    if (link.privilegedOnly && !isPrivileged) return false;
+    if (link.hideForAdmin && isAdmin) return false;
+    return true;
+  });
 
   return (
     <header className="sticky top-0 z-40 border-b border-cream/15 bg-evergreen/95 text-surface backdrop-blur-md">

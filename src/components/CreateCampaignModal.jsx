@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { IconClose, IconShieldCheck } from "../../src/components/Icons";
 import { GOODS_CATEGORY_LABELS } from "../../src/services/contracts";
 import { formatRupiah } from "../../src/utils/format";
-import { computeNeedsMentoring, getCampaignTargetCap } from "../../src/utils/guards";
+import { getCampaignTargetCap } from "../../src/utils/guards";
 
 const ALLOWED_COVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_COVER_SIZE = 5 * 1024 * 1024;
@@ -26,6 +26,7 @@ export default function CreateCampaignModal({
   const [description, setDescription] = useState("");
   const [leaderContact, setLeaderContact] = useState(viewer?.phone || "");
   const [groupLink, setGroupLink] = useState("");
+  const [useMentor, setUseMentor] = useState(false);
   const [allowedGoods, setAllowedGoods] = useState(Object.keys(GOODS_CATEGORY_LABELS));
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState("");
@@ -50,7 +51,6 @@ export default function CreateCampaignModal({
   const numericTarget = Number(targetAmount || 0);
   const viewerAge = typeof viewer?.age === "number" ? viewer.age : 16;
   const targetCap = getCampaignTargetCap(viewerAge);
-  const needsMentoring = computeNeedsMentoring(viewerAge, numericTarget);
 
   function validateCoverFile(file) {
     if (!file) return "Gambar cover kampanye wajib diunggah.";
@@ -124,8 +124,8 @@ export default function CreateCampaignModal({
       errs.beneficiaryName = "Nama penerima manfaat minimal 2 karakter.";
     if (!numericTarget || numericTarget < 100000)
       errs.targetAmount = "Target minimal Rp 100.000.";
-    if (numericTarget > targetCap)
-      errs.targetAmount = `Target maksimal ${formatRupiah(targetCap)} untuk usia Anda.`;
+    if (!useMentor && numericTarget > targetCap)
+      errs.targetAmount = `Target maksimal ${formatRupiah(targetCap)} untuk usia Anda. Aktifkan mode mentor untuk target lebih besar.`;
     if (description.trim().length < 10)
       errs.description = "Deskripsi minimal 10 karakter.";
     if (leaderContact.trim().length < 6)
@@ -157,7 +157,7 @@ export default function CreateCampaignModal({
       formData.append("description", description.trim());
       formData.append("leader_contact", leaderContact.trim());
       formData.append("group_link", groupLink.trim() || "");
-      formData.append("needs_mentoring", String(Boolean(needsMentoring)));
+      formData.append("needs_mentoring", String(useMentor));
       formData.append("status", "pending_approval");
       formData.append("cover_image", coverFile);
 
@@ -171,7 +171,7 @@ export default function CreateCampaignModal({
         description: description.trim(),
         leader_contact: leaderContact.trim(),
         group_link: groupLink.trim() || null,
-        needs_mentoring: needsMentoring,
+        needs_mentoring: useMentor,
         status: "pending_approval",
         cover_image_file: coverFile,
         allowed_goods_categories:
@@ -185,6 +185,7 @@ export default function CreateCampaignModal({
       setTargetAmount("2000000");
       setDescription("");
       setGroupLink("");
+      setUseMentor(false);
       setAllowedGoods(Object.keys(GOODS_CATEGORY_LABELS));
       handleResetCover();
       onClose();
@@ -228,7 +229,7 @@ export default function CreateCampaignModal({
 
         <div
           className={`mt-6 flex items-start gap-4 rounded-2xl border p-4 ${
-            needsMentoring
+            useMentor
               ? "border-evergreen/30 bg-cream"
               : "border-olive/25 bg-evergreen-soft"
           }`}
@@ -238,11 +239,15 @@ export default function CreateCampaignModal({
           </span>
           <div className="text-sm text-carbon">
             <p className="font-bold text-evergreen">
-              {needsMentoring ? "Melebihi batas target" : "Dalam Batas Mandiri"}
+              {useMentor
+                ? "Mode mentor aktif"
+                : numericTarget > targetCap
+                  ? "Melebihi batas target"
+                  : "Dalam Batas Mandiri"}
             </p>
             <p className="mt-1">
               Usia Anda: <strong>{viewerAge} tahun</strong> · Batas target:{" "}
-              <strong>{formatRupiah(targetCap)}</strong> ({viewerAge < 18 ? "<18" : "18+"}) · Target{" "}
+              <strong>{useMentor ? "Tanpa batas" : formatRupiah(targetCap)}</strong> ({viewerAge < 18 ? "<18" : "18+"}) · Target{" "}
               <strong>{formatRupiah(numericTarget)}</strong>.
             </p>
           </div>
@@ -402,6 +407,21 @@ export default function CreateCampaignModal({
                 className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
               />
             </div>
+
+            <label className="flex items-start gap-2.5 sm:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={useMentor}
+                autoComplete="off"
+                onChange={(e) => setUseMentor(e.target.checked)}
+              />
+              <span className="text-sm text-carbon">
+                <span className="block font-bold text-evergreen">Aktifkan mode mentor</span>
+                Tim AksiMudah menyertakan mentor untuk memantau dan membantu penyaluran. Dana
+                kampanye dipegang tim AksiMudah, dan target boleh melebihi batas usia.
+              </span>
+            </label>
 
             <fieldset className="sm:col-span-2">
               <legend className="text-sm font-bold text-evergreen">Donasi barang yang diterima</legend>

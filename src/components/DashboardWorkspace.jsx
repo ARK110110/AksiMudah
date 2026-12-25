@@ -337,13 +337,6 @@ export default function DashboardWorkspace({
                       </td>
                       <td className="py-4 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onSelectCampaign(c)}
-                            className="h-10 rounded-full border border-evergreen/35 px-4 text-sm font-bold text-evergreen hover:bg-cream"
-                          >
-                            Detail
-                          </button>
                           {isAdmin && c.status !== "completed" && (
                             <button
                               type="button"
