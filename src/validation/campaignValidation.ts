@@ -28,6 +28,7 @@ export const createCampaignSchema = z.object({
     target_amount: z.coerce.number().int().nonnegative(),
     leader_contact: z.string().trim().min(6).max(30),
     group_link: z.string().trim().url().max(255).nullable().optional(),
+    needs_mentoring: z.boolean().optional().default(false),
     allowed_goods_categories: z.array(z.enum(GOODS_CATEGORIES)).min(1).nullable().optional(),
   }),
   params: z.object({}).optional(),

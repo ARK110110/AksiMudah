@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
-import { calculateAge, evaluateCampaignLimits } from "../utils/age.ts";
+import { calculateAge } from "../utils/age.ts";
 import type { JwtUserPayload } from "../middlewares/authMiddleware.ts";
 
 interface CampaignRow extends RowDataPacket {
@@ -173,12 +173,11 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       throw fail.forbidden("Minimal usia untuk membuat kampanye adalah 13 tahun");
     }
     const targetCap = age < 18 ? 2_000_000 : 50_000_000;
-    if (input.target_amount > targetCap) {
+    if (!input.needs_mentoring && input.target_amount > targetCap) {
       throw fail.badRequest(
-        `Target kampanye maksimal Rp ${targetCap.toLocaleString("id-ID")} untuk usia Anda`
+        `Target kampanye maksimal Rp ${targetCap.toLocaleString("id-ID")} untuk usia Anda. Aktifkan mode mentor untuk target lebih besar`
       );
     }
-    const { needsMentoring, initialStatus } = evaluateCampaignLimits(age, input.target_amount);
 
     const [result] = await pool.query<ResultSetHeader>(
       `insert into campaigns
@@ -196,8 +195,8 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         input.target_amount,
         input.leader_contact,
         input.group_link ?? null,
-        needsMentoring ? 1 : 0,
-        initialStatus,
+        input.needs_mentoring ? 1 : 0,
+        "pending_approval",
         input.allowed_goods_categories?.join(",") ?? null,
       ]
     );
