@@ -33,6 +33,8 @@ export default function QualificationView({
     .filter((q) => Number(q.user_id) === Number(viewer?.userId))
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const blocked = hasActiveQualification(qualifications, viewer?.userId);
+  const isAlreadyLeader =
+    viewer?.role === "team_leader" || myHistory.some((q) => q.status === "approved");
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -101,6 +103,13 @@ export default function QualificationView({
               >
                 Masuk / Daftar Akun
               </button>
+            </div>
+          ) : isAlreadyLeader ? (
+            <div className="flex items-start gap-4 rounded-2xl border border-evergreen/25 bg-cream p-6">
+              <IconShieldCheck className="mt-1 h-6 w-6 shrink-0 text-evergreen" />
+              <p className="text-base font-bold text-evergreen">
+                Anda sudah menjadi leader, sehingga tidak bisa mengajukan diri lagi.
+              </p>
             </div>
           ) : isUnderageBlocked ? (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">

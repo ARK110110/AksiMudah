@@ -16,6 +16,7 @@ import {
 import {
   CAMPAIGN_STATUS_LABELS,
   CONTRIBUTION_TYPE_LABELS,
+  GOODS_CATEGORY_LABELS,
 } from "../../src/services/contracts";
 import { calcProgressPercent, formatDateID, formatRupiah } from "../../src/utils/format";
 import {
@@ -46,6 +47,7 @@ export default function CampaignDetailDrawer({
   onJoinCampaign,
   onReviewMember,
   onVerifyContribution,
+  onDeleteContribution,
   onUploadProof,
   onVerifyProof,
   onDeleteProof,
@@ -67,6 +69,7 @@ export default function CampaignDetailDrawer({
   const [editError, setEditError] = useState("");
   const [saving, setSaving] = useState(false);
   const [contribPaging, setContribPaging] = useState({ campaignId: null, page: 1 });
+  const [contribSearch, setContribSearch] = useState("");
 
   if (!campaign) return null;
 
@@ -112,11 +115,18 @@ export default function CampaignDetailDrawer({
   }
   const topDonors = [...donorTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
 
+  const searchTerm = isOwner ? contribSearch.trim().toLowerCase() : "";
+  const searchedContributions = searchTerm
+    ? campaignContributions.filter((c) =>
+        `${c.contributor_name} ${c.notes}`.toLowerCase().includes(searchTerm)
+      )
+    : campaignContributions;
+
   const pageSize = 5;
-  const totalPages = Math.max(1, Math.ceil(campaignContributions.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(searchedContributions.length / pageSize));
   const contribPage =
     contribPaging.campaignId === campaign.id ? Math.min(contribPaging.page, totalPages) : 1;
-  const pagedContributions = campaignContributions.slice(
+  const pagedContributions = searchedContributions.slice(
     (contribPage - 1) * pageSize,
     contribPage * pageSize
   );
@@ -586,6 +596,19 @@ export default function CampaignDetailDrawer({
                             </p>
                             <p className="text-sm text-carbon">{m.donation_plan}</p>
                           </div>
+                          {isOwner && m.status === "approved" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm("Keluarkan anggota ini dari tim?")) {
+                                  onReviewMember(m.id, "rejected");
+                                }
+                              }}
+                              className="h-10 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
+                            >
+                              Keluarkan
+                            </button>
+                          )}
                           {isOwner && m.status === "requested" && (
                             <div className="flex gap-2">
                               <button
@@ -622,9 +645,27 @@ export default function CampaignDetailDrawer({
                 </span>
               </div>
 
+              {isOwner && (
+                <input
+                  type="search"
+                  aria-label="Cari kontribusi berdasarkan nama atau rincian"
+                  placeholder="Cari nama atau rincian"
+                  value={contribSearch}
+                  onChange={(e) => {
+                    setContribSearch(e.target.value);
+                    goToPage(1);
+                  }}
+                  className="mt-4 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
+                />
+              )}
+
               <div className="mt-4 space-y-4">
-                {campaignContributions.length === 0 ? (
-                  <p className="text-base text-olive">Belum ada kontribusi yang dapat ditampilkan.</p>
+                {searchedContributions.length === 0 ? (
+                  <p className="text-base text-olive">
+                    {searchTerm
+                      ? "Tidak ada kontribusi yang cocok dengan pencarian."
+                      : "Belum ada kontribusi yang dapat ditampilkan."}
+                  </p>
                 ) : (
                   pagedContributions.map((c) => (
                     <div
@@ -639,6 +680,11 @@ export default function CampaignDetailDrawer({
                           <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-olive">
                             {CONTRIBUTION_TYPE_LABELS[c.type] || c.type}
                           </span>
+                          {c.goods_category && (
+                            <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-olive">
+                              {GOODS_CATEGORY_LABELS[c.goods_category] || c.goods_category}
+                            </span>
+                          )}
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                               c.verified
@@ -666,14 +712,30 @@ export default function CampaignDetailDrawer({
                       </div>
 
                       {isOwner && !c.verified && !isPaymentReversed(c) && (
-                        <button
-                          type="button"
-                          onClick={() => onVerifyContribution(c.id)}
-                          className="inline-flex h-10 items-center gap-2 rounded-full bg-evergreen px-4 text-sm font-bold text-surface hover:bg-evergreen-deep"
-                        >
-                          <IconCheck className="h-4 w-4 text-gold" />
-                          <span>Verifikasi</span>
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          {c.type === "goods" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Hapus donasi barang dari ${c.contributor_name}?`)) {
+                                  onDeleteContribution(c.id);
+                                }
+                              }}
+                              className="inline-flex h-10 items-center gap-1 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
+                            >
+                              <IconTrash className="h-3.5 w-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onVerifyContribution(c.id)}
+                            className="inline-flex h-10 items-center gap-2 rounded-full bg-evergreen px-4 text-sm font-bold text-surface hover:bg-evergreen-deep"
+                          >
+                            <IconCheck className="h-4 w-4 text-gold" />
+                            <span>Verifikasi</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))

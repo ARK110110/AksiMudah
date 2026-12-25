@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { IconClose, IconShieldCheck } from "../../src/components/Icons";
+import { GOODS_CATEGORY_LABELS } from "../../src/services/contracts";
 import { formatRupiah } from "../../src/utils/format";
 import { computeNeedsMentoring, getCampaignTargetCap } from "../../src/utils/guards";
 
@@ -25,6 +26,7 @@ export default function CreateCampaignModal({
   const [description, setDescription] = useState("");
   const [leaderContact, setLeaderContact] = useState(viewer?.phone || "");
   const [groupLink, setGroupLink] = useState("");
+  const [allowedGoods, setAllowedGoods] = useState(Object.keys(GOODS_CATEGORY_LABELS));
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState("");
   const [coverConfirmed, setCoverConfirmed] = useState(false);
@@ -128,6 +130,7 @@ export default function CreateCampaignModal({
       errs.description = "Deskripsi minimal 10 karakter.";
     if (leaderContact.trim().length < 6)
       errs.leaderContact = "Kontak leader minimal 6 karakter.";
+    if (allowedGoods.length === 0) errs.allowedGoods = "Pilih minimal satu kategori barang.";
     const coverErr = validateCoverFile(coverFile);
     if (coverErr) errs.coverImage = coverErr;
     else if (!coverConfirmed)
@@ -171,6 +174,8 @@ export default function CreateCampaignModal({
         needs_mentoring: needsMentoring,
         status: "pending_approval",
         cover_image_file: coverFile,
+        allowed_goods_categories:
+          allowedGoods.length === Object.keys(GOODS_CATEGORY_LABELS).length ? null : allowedGoods,
         formData,
       });
 
@@ -180,6 +185,7 @@ export default function CreateCampaignModal({
       setTargetAmount("2000000");
       setDescription("");
       setGroupLink("");
+      setAllowedGoods(Object.keys(GOODS_CATEGORY_LABELS));
       handleResetCover();
       onClose();
     } catch (err) {
@@ -396,6 +402,29 @@ export default function CreateCampaignModal({
                 className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
               />
             </div>
+
+            <fieldset className="sm:col-span-2">
+              <legend className="text-sm font-bold text-evergreen">Donasi barang yang diterima</legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {Object.entries(GOODS_CATEGORY_LABELS).map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2.5 text-sm text-carbon">
+                    <input
+                      type="checkbox"
+                      checked={allowedGoods.includes(key)}
+                      onChange={(e) =>
+                        setAllowedGoods((prev) =>
+                          e.target.checked ? [...prev, key] : prev.filter((k) => k !== key)
+                        )
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              {fieldErrors.allowedGoods && (
+                <p className="mt-1 text-xs font-semibold text-red-700">{fieldErrors.allowedGoods}</p>
+              )}
+            </fieldset>
 
             <div className="sm:col-span-2">
               <label className="block text-sm font-bold text-evergreen">Deskripsi Kampanye</label>

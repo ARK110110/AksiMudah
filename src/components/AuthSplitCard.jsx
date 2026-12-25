@@ -61,6 +61,11 @@ export default function AuthSplitCard({ mode = "register", onSuccess }) {
       return;
     }
 
+    if (age > 100) {
+      setError("Tahun lahir tidak valid. Usia maksimal 100 tahun.");
+      return;
+    }
+
     setLoading(true);
     try {
       const payload = {

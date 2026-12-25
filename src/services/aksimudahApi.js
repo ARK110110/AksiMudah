@@ -85,6 +85,11 @@ export const contributionsApi = {
       method: "PATCH",
       token,
     }),
+  remove: (campaignId, contribId, token) =>
+    apiRequest(`/api/campaigns/${campaignId}/contributions/${contribId}`, {
+      method: "DELETE",
+      token,
+    }),
   syncMidtrans: (contribId, token) =>
     apiRequest(`/api/payments/midtrans/contributions/${contribId}/sync`, {
       method: "POST",

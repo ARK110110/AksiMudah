@@ -419,6 +419,7 @@ export default function AksiMudahProvider({ children }) {
         target_amount: payload.target_amount,
         leader_contact: payload.leader_contact,
         group_link: payload.group_link || null,
+        allowed_goods_categories: payload.allowed_goods_categories,
       },
       token
     );
@@ -551,6 +552,7 @@ export default function AksiMudahProvider({ children }) {
         donor_phone: payload.donorPhone || undefined,
         is_anonymous: Boolean(payload.isAnonymous),
         file: payload.file || undefined,
+        goods_category: payload.goodsCategory,
       },
       token
     );
@@ -612,6 +614,17 @@ export default function AksiMudahProvider({ children }) {
       notify("Kontribusi berhasil diverifikasi.");
     } catch (err) {
       notify(err?.message || "Gagal memverifikasi kontribusi.");
+    }
+  }
+
+  async function handleDeleteContribution(contributionId) {
+    if (!token || !selectedCampaignId) return;
+    try {
+      await contributionsApi.remove(selectedCampaignId, contributionId, token);
+      setContributions((prev) => prev.filter((c) => c.id !== contributionId));
+      notify("Donasi barang dihapus.");
+    } catch (err) {
+      notify(err?.message || "Gagal menghapus donasi barang.");
     }
   }
 
@@ -861,6 +874,7 @@ export default function AksiMudahProvider({ children }) {
           onJoinCampaign={handleJoinCampaign}
           onReviewMember={handleReviewMember}
           onVerifyContribution={handleVerifyContribution}
+          onDeleteContribution={handleDeleteContribution}
           onUploadProof={handleUploadProof}
           onVerifyProof={handleVerifyProof}
           onDeleteProof={handleDeleteProof}

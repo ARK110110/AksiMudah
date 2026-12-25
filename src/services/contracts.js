@@ -41,6 +41,20 @@ export const CONTRIBUTION_TYPE_LABELS = Object.freeze({
   labor: "Tenaga",
 });
 
+export const GOODS_CATEGORY_LABELS = Object.freeze({
+  makanan_minuman: "Makanan & minuman",
+  pakaian: "Pakaian",
+  buku_alat_tulis: "Buku & alat tulis",
+  kesehatan: "Kesehatan",
+  perlengkapan_rumah: "Perlengkapan rumah",
+  lainnya: "Lainnya",
+});
+
+// Nilai kosong berarti semua kategori diterima (termasuk kampanye lama).
+export function getAllowedGoods(value) {
+  return value ? value.split(",") : Object.keys(GOODS_CATEGORY_LABELS);
+}
+
 export const GUARANTOR_RELATIONS = Object.freeze([
   { value: "orang_tua", label: "Orang Tua / Wali" },
   { value: "guru_pembimbing", label: "Guru Pembimbing" },

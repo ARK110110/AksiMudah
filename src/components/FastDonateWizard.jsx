@@ -10,7 +10,12 @@ import {
   IconMapPin,
   IconWallet,
 } from "../../src/components/Icons";
-import { CONTRIBUTION_TYPES, CONTRIBUTION_TYPE_LABELS } from "../../src/services/contracts";
+import {
+  CONTRIBUTION_TYPES,
+  CONTRIBUTION_TYPE_LABELS,
+  GOODS_CATEGORY_LABELS,
+  getAllowedGoods,
+} from "../../src/services/contracts";
 import { calcProgressPercent, formatRupiah } from "../../src/utils/format";
 import { REVERSED_PAYMENT_LABELS } from "../../src/utils/guards";
 
@@ -34,6 +39,7 @@ export default function FastDonateWizard({
   const [amount, setAmount] = useState("50000");
   const [nonCashType, setNonCashType] = useState(CONTRIBUTION_TYPES.GOODS);
   const [notes, setNotes] = useState("");
+  const [goodsCategory, setGoodsCategory] = useState("");
   const [donorName, setDonorName] = useState(
     viewer?.role !== "guest" ? viewer?.full_name || "" : ""
   );
@@ -83,6 +89,9 @@ export default function FastDonateWizard({
     initialCampaign ||
     activeCampaigns[0] ||
     null;
+
+  const allowedGoods = getAllowedGoods(campaign?.allowed_goods_categories);
+  const pickedGoods = allowedGoods.includes(goodsCategory) ? goodsCategory : allowedGoods[0];
 
   function resetAndClose() {
     setError("");
@@ -167,6 +176,7 @@ export default function FastDonateWizard({
           mode: "non_cash",
           campaignId: campaign.id,
           type: nonCashType,
+          goodsCategory: nonCashType === CONTRIBUTION_TYPES.GOODS ? pickedGoods : undefined,
           amount: 1,
           donorName: isAnonymous ? "Anonim" : donorName.trim() || viewer?.full_name || "Relawan",
           donorPhone: donorPhone.trim() || null,
@@ -182,6 +192,7 @@ export default function FastDonateWizard({
           label: `${CONTRIBUTION_TYPE_LABELS[nonCashType]} — ${notes.trim()}`,
           statusText: contrib?.status || "Tercatat sebagai rencana kontribusi",
           snapUrl: null,
+          contact: nonCashType === CONTRIBUTION_TYPES.GOODS ? res?.contact : null,
         });
       }
       setStep(4);
@@ -528,6 +539,26 @@ export default function FastDonateWizard({
                   </select>
                 </div>
 
+                {nonCashType === CONTRIBUTION_TYPES.GOODS && (
+                  <div>
+                    <label htmlFor="fast-goods-category" className="block text-sm font-bold text-evergreen">
+                      Kategori Barang
+                    </label>
+                    <select
+                      id="fast-goods-category"
+                      value={pickedGoods}
+                      onChange={(e) => setGoodsCategory(e.target.value)}
+                      className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                    >
+                      {allowedGoods.map((key) => (
+                        <option key={key} value={key}>
+                          {GOODS_CATEGORY_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="fast-noncash-notes" className="block text-sm font-bold text-evergreen">
                     Rincian Bantuan
@@ -714,6 +745,27 @@ export default function FastDonateWizard({
               <p className="text-base font-bold text-evergreen">{receipt.label}</p>
               <p className="pt-2 text-sm font-semibold text-olive">Status: {receipt.statusText}</p>
             </div>
+            {receipt.contact && (
+              <div className="rounded-2xl border border-gold bg-cream p-4 text-left text-sm text-evergreen">
+                <p className="font-bold">Silakan konfirmasi ulang ke leader atau grup koordinasi.</p>
+                <p className="mt-1 text-carbon">
+                  Sebutkan nomor referensi di atas dan sepakati cara pengiriman barang.
+                </p>
+                <p className="mt-2">
+                  Kontak leader: <strong>{receipt.contact.leader_contact}</strong>
+                </p>
+                {receipt.contact.group_link && (
+                  <a
+                    href={receipt.contact.group_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-block break-all font-bold underline decoration-gold decoration-2"
+                  >
+                    Buka grup koordinasi
+                  </a>
+                )}
+              </div>
+            )}
             <div aria-live="polite" className="text-sm font-semibold text-olive">
               {syncMessage && <p>{syncMessage}</p>}
             </div>
