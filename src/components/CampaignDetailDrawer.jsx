@@ -41,6 +41,7 @@ export default function CampaignDetailDrawer({
   onClose,
   onDonate,
   onUpdateCampaign,
+  onResubmitCampaign,
   onCompleteCampaign,
   onJoinCampaign,
   onReviewMember,
@@ -61,6 +62,11 @@ export default function CampaignDetailDrawer({
   const [editContact, setEditContact] = useState(campaign?.leader_contact || "");
   const [editGroupLink, setEditGroupLink] = useState(campaign?.group_link || "");
   const [isEditing, setIsEditing] = useState(false);
+
+  const [editCover, setEditCover] = useState(null);
+  const [editError, setEditError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [contribPaging, setContribPaging] = useState({ campaignId: null, page: 1 });
 
   if (!campaign) return null;
 
@@ -87,10 +93,34 @@ export default function CampaignDetailDrawer({
   );
   const campaignProofs = proofs.filter((p) => Number(p.campaign_id) === Number(campaign.id));
   const campaignReviews = reviews.filter((r) => Number(r.campaign_id) === Number(campaign.id));
-  const topDonors = [...campaignContributions]
-    .filter((c) => c.type === "money" && Number(c.amount) > 0 && !isPaymentReversed(c))
-    .sort((a, b) => Number(b.amount) - Number(a.amount))
-    .slice(0, 5);
+  // Gabungkan donasi dari orang yang sama; donasi anonim tidak digabung.
+  const donorTotals = new Map();
+  for (const c of campaignContributions) {
+    const amount = Number(c.amount);
+    if (c.type !== "money" || !(amount > 0) || !c.verified || isPaymentReversed(c)) continue;
+    const name = (c.contributor_name || "").trim();
+    const unnamed = ["", "anonim", "donatur", "donatur guest"].includes(name.toLowerCase());
+    const anonymous = Boolean(c.is_anonymous) || unnamed;
+    let key = `c:${c.id}`;
+    if (!anonymous) key = c.user_id ? `u:${c.user_id}` : `n:${name.toLowerCase()}`;
+    const prev = donorTotals.get(key);
+    donorTotals.set(key, {
+      ...c,
+      contributor_name: c.is_anonymous ? "Anonim" : name || "Donatur",
+      amount: (prev?.amount || 0) + amount,
+    });
+  }
+  const topDonors = [...donorTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
+
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(campaignContributions.length / pageSize));
+  const contribPage =
+    contribPaging.campaignId === campaign.id ? Math.min(contribPaging.page, totalPages) : 1;
+  const pagedContributions = campaignContributions.slice(
+    (contribPage - 1) * pageSize,
+    contribPage * pageSize
+  );
+  const goToPage = (page) => setContribPaging({ campaignId: campaign.id, page });
 
   const collected = Number(campaign.live_collected_amount ?? campaign.collected_amount ?? 0);
   const target = Number(campaign.target_amount || 0);
@@ -128,12 +158,39 @@ export default function CampaignDetailDrawer({
 
   async function handleSaveEdit(e) {
     e.preventDefault();
-    await onUpdateCampaign(campaign.id, {
-      description: editDesc.trim(),
-      leader_contact: editContact.trim(),
-      group_link: editGroupLink.trim() || null,
-    });
-    setIsEditing(false);
+    setEditError("");
+    const coverErr = editCover ? validateProofFile(editCover) : "";
+    if (coverErr) {
+      setEditError(coverErr);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onUpdateCampaign(campaign.id, {
+        description: editDesc.trim(),
+        leader_contact: editContact.trim(),
+        group_link: editGroupLink.trim() || null,
+        cover_image_file: editCover,
+      });
+      setEditCover(null);
+      setIsEditing(false);
+    } catch (err) {
+      setEditError(err?.message || "Gagal memperbarui kampanye.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleResubmit() {
+    setEditError("");
+    setSaving(true);
+    try {
+      await onResubmitCampaign(campaign.id);
+    } catch (err) {
+      setEditError(err?.message || "Gagal mengajukan ulang.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleJoinSubmit(e) {
@@ -291,6 +348,8 @@ export default function CampaignDetailDrawer({
                       onClick={() => {
                         setEditDesc(campaign.description);
                         setEditContact(campaign.leader_contact || "");
+                        setEditCover(null);
+                        setEditError("");
                         setEditGroupLink(campaign.group_link || "");
                         setIsEditing(!isEditing);
                       }}
@@ -303,6 +362,17 @@ export default function CampaignDetailDrawer({
 
                 {isEditing ? (
                   <form onSubmit={handleSaveEdit} className="space-y-4">
+                    <label className="block text-sm font-bold text-evergreen">
+                      Ganti gambar cover (opsional)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => setEditCover(e.target.files?.[0] || null)}
+                        className="mt-1 block w-full text-sm font-normal"
+                      />
+                    </label>
+                    {editError && <p className="text-sm font-semibold text-red-700">{editError}</p>}
+                    {saving && <p role="status" className="text-sm text-olive">Menyimpan...</p>}
                     <textarea
                       rows={3}
                       value={editDesc}
@@ -336,7 +406,9 @@ export default function CampaignDetailDrawer({
                         <p className="text-xs font-semibold text-olive">Leader Kampanye</p>
                         <p className="text-base font-bold text-evergreen">{campaign.leader_name}</p>
                         <p className="text-sm text-carbon/75">
-                          {campaign.leader_contact || "Kontak tersedia setelah bergabung"}
+                          {showGroupLink
+                            ? campaign.leader_contact || "Kontak belum diisi"
+                            : "Kontak tampil setelah Anda disetujui bergabung"}
                         </p>
                       </div>
                       <div>
@@ -383,7 +455,7 @@ export default function CampaignDetailDrawer({
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-lg font-bold text-evergreen">Top Donatur Uang</h3>
                   <span className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-evergreen">
-                    {topDonors.length} donatur
+                    {donorTotals.size} donatur
                   </span>
                 </div>
                 {topDonors.length === 0 ? (
@@ -425,16 +497,45 @@ export default function CampaignDetailDrawer({
 
           {sectionTab === "members" && (
             <div className="space-y-6">
-              {!isGuest && !isOwner && (
+              {isOwner && campaign.status === "needs_revision" && (
+                <div className="rounded-3xl border border-gold bg-cream p-6 space-y-3">
+                  <p className="text-base text-evergreen">
+                    Kampanye perlu revisi. Baca catatan admin di tab Moderasi, perbaiki lewat tombol
+                    Edit, lalu ajukan ulang.
+                  </p>
+                  {editError && <p className="text-sm font-semibold text-red-700">{editError}</p>}
+                  <button
+                    type="button"
+                    onClick={handleResubmit}
+                    disabled={saving}
+                    className="h-12 rounded-full bg-evergreen px-6 text-base font-bold text-surface disabled:opacity-60"
+                  >
+                    Ajukan Ulang
+                  </button>
+                </div>
+              )}
+
+              {campaign.status === "completed" && !isOwner && (
+                <p className="rounded-2xl bg-cream p-4 text-base text-evergreen">
+                  Kampanye sudah selesai, pendaftaran tim ditutup.
+                </p>
+              )}
+
+              {campaign.status === "active" && !isGuest && !isOwner && (
                 <div className="rounded-3xl border border-olive/25 bg-surface p-6">
                   <h3 className="text-lg font-bold text-evergreen">Ajukan Bergabung ke Tim</h3>
-                  {myMembership ? (
+                  {myMembership && myMembership.status !== "rejected" ? (
                     <div className="mt-4 rounded-2xl bg-cream p-4 text-base text-evergreen">
                       Status pengajuan Anda: <strong className="uppercase">{myMembership.status}</strong> —{" "}
                       {myMembership.donation_plan}
                     </div>
                   ) : (
                     <form onSubmit={handleJoinSubmit} className="mt-4 space-y-4">
+                      {myMembership?.status === "rejected" && (
+                        <p className="text-sm font-semibold text-evergreen">
+                          Pengajuan sebelumnya ditolak. Anda bisa mengajukan lagi.
+                        </p>
+                      )}
                       <textarea
                         rows={2}
                         value={donationPlan}
@@ -525,7 +626,7 @@ export default function CampaignDetailDrawer({
                 {campaignContributions.length === 0 ? (
                   <p className="text-base text-olive">Belum ada kontribusi yang dapat ditampilkan.</p>
                 ) : (
-                  campaignContributions.map((c) => (
+                  pagedContributions.map((c) => (
                     <div
                       key={c.id}
                       className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-olive/20 bg-canvas p-4"
@@ -578,6 +679,33 @@ export default function CampaignDetailDrawer({
                   ))
                 )}
               </div>
+
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Halaman daftar kontribusi"
+                  className="mt-4 flex items-center justify-between gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => goToPage(contribPage - 1)}
+                    disabled={contribPage === 1}
+                    className="h-11 rounded-full border border-olive/30 px-4 text-sm font-bold text-evergreen disabled:opacity-40"
+                  >
+                    Sebelumnya
+                  </button>
+                  <span className="text-sm text-olive">
+                    Halaman {contribPage} dari {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => goToPage(contribPage + 1)}
+                    disabled={contribPage === totalPages}
+                    className="h-11 rounded-full border border-olive/30 px-4 text-sm font-bold text-evergreen disabled:opacity-40"
+                  >
+                    Berikutnya
+                  </button>
+                </nav>
+              )}
             </div>
           )}
 

@@ -432,18 +432,26 @@ export default function AksiMudahProvider({ children }) {
     router.push("/campaigns");
   }
 
-  async function handleUpdateCampaign(campaignId, patch) {
-    if (!token) return;
-    try {
-      const res = await campaignsApi.update(campaignId, patch, token);
-      const updated = normalizeCampaign(res?.data);
-      setCampaigns((prev) =>
-        prev.map((c) => (c.id === campaignId ? { ...c, ...updated } : c))
-      );
-      notify("Perubahan kampanye berhasil disimpan.");
-    } catch (err) {
-      notify(err?.message || "Gagal memperbarui kampanye.");
+  async function handleUpdateCampaign(campaignId, { cover_image_file, ...patch }) {
+    if (!token) throw new Error("Silakan masuk terlebih dahulu.");
+    if (cover_image_file) {
+      patch.cover_image = await uploadCampaignCover(cover_image_file);
     }
+    const res = await campaignsApi.update(campaignId, patch, token);
+    const updated = normalizeCampaign(res?.data);
+    setCampaigns((prev) =>
+      prev.map((c) => (c.id === campaignId ? { ...c, ...updated } : c))
+    );
+    notify("Perubahan kampanye berhasil disimpan.");
+  }
+
+  async function handleResubmitCampaign(campaignId) {
+    const res = await campaignsApi.resubmit(campaignId, token);
+    const updated = normalizeCampaign(res?.data);
+    setCampaigns((prev) =>
+      prev.map((c) => (c.id === campaignId ? { ...c, ...updated } : c))
+    );
+    notify("Kampanye diajukan ulang.");
   }
 
   async function handleCompleteCampaign(campaignId) {
@@ -500,7 +508,7 @@ export default function AksiMudahProvider({ children }) {
       email: viewer.email,
       phone: viewer.phone,
     };
-    setMemberships((prev) => [created, ...prev]);
+    setMemberships((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
     notify("Pengajuan bergabung berhasil dikirim.");
   }
 
@@ -554,27 +562,32 @@ export default function AksiMudahProvider({ children }) {
     return res?.data;
   }
 
-  async function handleSyncPayment(contribId) {
-    if (!token) return null;
-    try {
+  async function handleSyncPayment(contribId, campaignId) {
+    const list = await contributionsApi.list(campaignId, token);
+    let row = list?.data?.find((c) => Number(c.id) === Number(contribId));
+
+    if (row?.status !== "verified" && token) {
       const res = await contributionsApi.syncMidtrans(contribId, token);
-      const freshContrib = normalizeContribution(res?.data);
-      setContributions((prev) =>
-        prev.map((c) => (c.id === contribId ? { ...c, ...freshContrib } : c))
-      );
-      if (freshContrib.campaign_id) {
-        const campRes = await campaignsApi.getById(freshContrib.campaign_id, token);
-        if (campRes?.data) {
-          const freshCamp = normalizeCampaign(campRes.data);
-          setCampaigns((prev) =>
-            prev.map((c) => (c.id === freshCamp.id ? { ...c, ...freshCamp } : c))
-          );
-        }
-      }
-      return freshContrib;
-    } catch (err) {
-      throw err;
+      row = res?.data;
     }
+    if (!row) return null;
+    const fresh = normalizeContribution(row);
+
+    setContributions((prev) =>
+      prev.map((c) =>
+        c.id === contribId ? { ...c, ...fresh, donor_name: c.donor_name } : c
+      )
+    );
+    if (fresh.status === "verified") {
+      const campRes = await campaignsApi.getById(campaignId, token);
+      if (campRes?.data) {
+        const freshCamp = normalizeCampaign(campRes.data);
+        setCampaigns((prev) =>
+          prev.map((c) => (c.id === freshCamp.id ? { ...c, ...freshCamp } : c))
+        );
+      }
+    }
+    return fresh;
   }
 
   async function handleVerifyContribution(contributionId) {
@@ -681,6 +694,17 @@ export default function AksiMudahProvider({ children }) {
     }
   }
 
+  // Muat ulang agar jadwal wawancara terbaru dari admin tampil di halaman Jadi Leader.
+  const refreshMyQualifications = useCallback(async () => {
+    if (!token || viewer?.role === "admin") return;
+    try {
+      const res = await qualificationsApi.me(token);
+      if (Array.isArray(res?.data)) setQualifications(res.data.map(normalizeQualification));
+    } catch {
+      // Data lama tetap ditampilkan.
+    }
+  }, [token, viewer?.role]);
+
   async function handleAddCategory(name) {
     if (!token) throw new Error("Silakan masuk sebagai admin.");
     const res = await categoriesApi.create(name, token);
@@ -726,6 +750,7 @@ export default function AksiMudahProvider({ children }) {
   }, [pathname]);
 
   const value = {
+    refreshMyQualifications,
     token,
     viewer,
     categories,
@@ -831,6 +856,7 @@ export default function AksiMudahProvider({ children }) {
           onClose={() => setSelectedCampaignId(null)}
           onDonate={(c) => openFastDonate(c)}
           onUpdateCampaign={handleUpdateCampaign}
+          onResubmitCampaign={handleResubmitCampaign}
           onCompleteCampaign={handleCompleteCampaign}
           onJoinCampaign={handleJoinCampaign}
           onReviewMember={handleReviewMember}

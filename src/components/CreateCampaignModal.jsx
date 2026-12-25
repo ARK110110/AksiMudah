@@ -122,6 +122,8 @@ export default function CreateCampaignModal({
       errs.beneficiaryName = "Nama penerima manfaat minimal 2 karakter.";
     if (!numericTarget || numericTarget < 100000)
       errs.targetAmount = "Target minimal Rp 100.000.";
+    if (numericTarget > targetCap)
+      errs.targetAmount = `Target maksimal ${formatRupiah(targetCap)} untuk usia Anda.`;
     if (description.trim().length < 10)
       errs.description = "Deskripsi minimal 10 karakter.";
     if (leaderContact.trim().length < 6)
@@ -230,7 +232,7 @@ export default function CreateCampaignModal({
           </span>
           <div className="text-sm text-carbon">
             <p className="font-bold text-evergreen">
-              {needsMentoring ? "Wajib Pendamping Mentor (Melebihi Batas)" : "Dalam Batas Mandiri"}
+              {needsMentoring ? "Melebihi batas target" : "Dalam Batas Mandiri"}
             </p>
             <p className="mt-1">
               Usia Anda: <strong>{viewerAge} tahun</strong> · Batas target:{" "}

@@ -60,7 +60,7 @@ export default function HeroSolarpunk({
             </div>
             <div>
               <p className="text-xl font-extrabold text-evergreen tabular-num sm:text-2xl">
-                {totalMembersCount}+
+                {totalMembersCount > 0 ? (totalMembersCount - 1) : ""}+
               </p>
               <p className="mt-1 text-sm text-olive">Relawan</p>
             </div>

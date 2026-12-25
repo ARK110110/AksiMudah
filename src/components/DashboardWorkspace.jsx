@@ -16,12 +16,12 @@ import {
 } from "../../src/services/contracts";
 import {
   calcProgressPercent,
-  computeAutoInterviewWIB,
   formatDateTimeWIB,
   formatRupiah,
   formatRupiahCompact,
 } from "../../src/utils/format";
 import { canCompleteCampaign } from "../../src/utils/guards";
+import InterviewScheduler from "./InterviewScheduler";
 
 export default function DashboardWorkspace({
   viewer,
@@ -51,11 +51,14 @@ export default function DashboardWorkspace({
   const revisionCount = campaigns.filter((c) => c.status === "needs_revision").length;
   const mentoredCount = campaigns.filter((c) => c.needs_mentoring).length;
 
-  const totalVerified = campaigns.reduce(
+  const approvedCampaigns = campaigns.filter(
+    (c) => c.status === "active" || c.status === "completed"
+  );
+  const totalVerified = approvedCampaigns.reduce(
     (sum, c) => sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
     0
   );
-  const totalTarget = campaigns.reduce((sum, c) => sum + Number(c.target_amount || 0), 0);
+  const totalTarget = approvedCampaigns.reduce((sum, c) => sum + Number(c.target_amount || 0), 0);
   const overallPct = calcProgressPercent(totalVerified, totalTarget);
 
   const filteredQuals = qualifications.filter((q) =>
@@ -180,7 +183,7 @@ export default function DashboardWorkspace({
               <span className="inline-flex items-center gap-1 rounded-full bg-cream/15 px-3 py-1 text-xs font-bold text-gold">
                 {overallPct}% dari {formatRupiahCompact(totalTarget)}
               </span>
-              <p className="mt-2 text-xs text-cream/70">Transaksi berstatus terverifikasi</p>
+              <p className="mt-2 text-xs text-cream/70">Dari kampanye aktif dan selesai</p>
             </div>
             <div className="flex h-14 items-end gap-2" aria-hidden="true">
               {miniBars.map((h, i) => (
@@ -334,6 +337,13 @@ export default function DashboardWorkspace({
                       </td>
                       <td className="py-4 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectCampaign(c)}
+                            className="h-10 rounded-full border border-evergreen/35 px-4 text-sm font-bold text-evergreen hover:bg-cream"
+                          >
+                            Detail
+                          </button>
                           {isAdmin && c.status !== "completed" && (
                             <button
                               type="button"
@@ -500,20 +510,17 @@ export default function DashboardWorkspace({
                   </div>
 
                   {q.status !== "approved" && q.status !== "rejected" && (
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
+                    <div className="flex flex-wrap gap-2 lg:max-w-md">
+                      <InterviewScheduler
+                        value={q.interview_date}
+                        onSave={(interviewDate) =>
                           onReviewQualification(q.id, "interview", {
-                            interview_date: q.interview_date || computeAutoInterviewWIB(),
+                            interview_date: interviewDate,
                             guarantor_confirmed: draft.guarantor_confirmed,
                             guarantor_note: draft.guarantor_note.trim() || null,
                           })
                         }
-                        className="h-10 rounded-full border-2 border-evergreen px-4 text-sm font-bold text-evergreen hover:bg-surface"
-                      >
-                        Jadwalkan (+2 Hari WIB)
-                      </button>
+                      />
                       <button
                         type="button"
                         onClick={() =>

@@ -218,12 +218,14 @@ export default function FastDonateWizard({
           (prev) =>
             prev && { ...prev, paymentState: "failed", statusText: reversed || "Gagal atau kedaluwarsa" }
         );
-      } else if (manual) {
+      } else {
         const time = new Date().toLocaleTimeString("id-ID");
         setSyncMessage(`Dicek pukul ${time}: pembayaran belum terkonfirmasi.`);
       }
     } catch (err) {
-      if (manual) setSyncMessage(err?.message || "Gagal mengecek status pembayaran.");
+      setSyncMessage(
+        `Gagal mengecek status: ${err?.message || "tidak diketahui"}${err?.status ? ` (${err.status})` : ""}`
+      );
     } finally {
       checkingRef.current = false;
       if (manual) setSyncing(false);

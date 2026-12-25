@@ -64,7 +64,6 @@ export function canUploadProof(campaign, viewer, memberships = []) {
 
 export function canVerifyProof(campaign, viewer) {
   if (!campaign || !viewer || viewer.role === "guest") return false;
-  if (viewer.role === "admin") return true;
   return Boolean(viewer.userId && Number(viewer.userId) === Number(campaign.leader_id));
 }
 

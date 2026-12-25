@@ -61,9 +61,17 @@ export default function CampaignCard({
       <div className="flex flex-1 flex-col justify-between p-6">
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cream text-xs font-extrabold text-evergreen">
-              {campaign.leader_initials || "AK"}
-            </span>
+            {campaign.leader_avatar_url ? (
+              <img
+                src={campaign.leader_avatar_url}
+                alt=""
+                className="h-8 w-8 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cream text-xs font-extrabold text-evergreen">
+                {campaign.leader_initials || "AK"}
+              </span>
+            )}
             <p className="truncate text-sm font-semibold text-carbon">
               {campaign.leader_name} ·{" "}
               <span className="font-normal text-olive">

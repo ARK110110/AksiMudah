@@ -32,6 +32,8 @@ export const campaignsApi = {
     apiRequest("/api/campaigns", { method: "POST", body: payload, token }),
   update: (id, payload, token) =>
     apiRequest(`/api/campaigns/${id}`, { method: "PATCH", body: payload, token }),
+  resubmit: (id, token) =>
+    apiRequest(`/api/campaigns/${id}/resubmit`, { method: "PATCH", token }),
   complete: (id, token) =>
     apiRequest(`/api/campaigns/${id}/complete`, { method: "PATCH", token }),
 };

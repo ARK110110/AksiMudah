@@ -22,11 +22,12 @@ export default function CampaignsPage() {
   const [search, setSearch] = useState("");
 
   const isLeaderOrAdmin =
-    viewer?.role === "team_leader" || viewer?.role === "admin";
+    viewer?.role === "team_leader";
 
   const filteredCampaigns = useMemo(() => {
     const q = search.trim().toLowerCase();
     return campaigns.filter((c) => {
+      if (c.status !== "active" && c.status !== "completed") return false;
       if (statusFilter !== "all" && c.status !== statusFilter) return false;
       if (categoryId !== "all" && String(c.category_id) !== String(categoryId))
         return false;
@@ -70,8 +71,6 @@ export default function CampaignsPage() {
               >
                 <option value="active">Aktif</option>
                 <option value="all">Semua</option>
-                <option value="pending_approval">Menunggu</option>
-                <option value="needs_revision">Perlu Revisi</option>
                 <option value="completed">Selesai</option>
               </select>
 
