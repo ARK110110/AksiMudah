@@ -15,7 +15,7 @@ import Footer from "../components/Footer";
 import CampaignDetailDrawer from "../components/CampaignDetailDrawer";
 import CreateCampaignModal from "../components/CreateCampaignModal";
 import FastDonateWizard from "../components/FastDonateWizard";
-import { IconClose, IconShieldCheck } from "../components/Icons";
+import Toast from "../components/Toast";
 import {
   authApi,
   campaignsApi,
@@ -99,11 +99,13 @@ export default function AksiMudahProvider({ children }) {
   const [fastDonateCampaign, setFastDonateCampaign] = useState(null);
   const [fastDonateKey, setFastDonateKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(null);
 
   const notify = useCallback((msg) => {
-    setNotice(msg);
+    setNotice({ id: Date.now(), message: msg });
   }, []);
+
+  const clearNotice = useCallback(() => setNotice(null), []);
 
   const refreshPublicData = useCallback(async (authToken = null) => {
     const [catRes, ...campaignResults] = await Promise.allSettled([
@@ -317,8 +319,8 @@ export default function AksiMudahProvider({ children }) {
       ),
     [campaigns]
   );
-  const activeCampaignCount = useMemo(
-    () => campaigns.filter((c) => c.status === "active").length,
+  const totalCampaignCount = useMemo(
+    () => campaigns.filter((c) => c.status === "active" || c.status === "completed").length,
     [campaigns]
   );
   const totalMembersCount = useMemo(
@@ -382,12 +384,13 @@ export default function AksiMudahProvider({ children }) {
     router.push("/");
   }
 
-  async function handleUpdateProfile({ full_name, phone, avatar_url }) {
+  async function handleUpdateProfile({ full_name, phone, avatar_url, birth_date }) {
     if (!token) throw new Error("Silakan masuk terlebih dahulu.");
     setSavingProfile(true);
     try {
       const payload = { full_name, phone };
       if (avatar_url !== undefined) payload.avatar_url = avatar_url;
+      if (birth_date !== undefined) payload.birth_date = birth_date;
       const res = await authApi.updateMe(payload, token);
       const rawUpdated = res?.data?.user || res?.user || res?.data || res;
       const updated = normalizeUserProfile(rawUpdated);
@@ -401,6 +404,23 @@ export default function AksiMudahProvider({ children }) {
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  async function handleChangePassword(payload) {
+    if (!token) throw new Error("Silakan masuk terlebih dahulu.");
+    await authApi.changePassword(payload, token);
+    notify("Password berhasil diubah.");
+  }
+
+  async function handleDeleteCampaign(campaignId) {
+    if (!token) throw new Error("Silakan masuk sebagai admin.");
+    await campaignsApi.remove(campaignId, token);
+    setCampaigns((prev) => prev.filter((c) => c.id !== campaignId));
+    setMemberships((prev) => prev.filter((m) => m.campaign_id !== campaignId));
+    setContributions((prev) => prev.filter((c) => c.campaign_id !== campaignId));
+    setProofs((prev) => prev.filter((p) => p.campaign_id !== campaignId));
+    if (selectedCampaignId === campaignId) setSelectedCampaignId(null);
+    notify("Kampanye berhasil dihapus.");
   }
 
   async function handleCreateCampaign(payload) {
@@ -778,7 +798,7 @@ export default function AksiMudahProvider({ children }) {
     loadingAuth,
     savingProfile,
     totalVerifiedFunds,
-    activeCampaignCount,
+    totalCampaignCount,
     totalMembersCount,
     pendingModerationCount,
     notify,
@@ -788,6 +808,8 @@ export default function AksiMudahProvider({ children }) {
     handleAuthSuccess,
     handleLogout,
     handleUpdateProfile,
+    handleChangePassword,
+    handleDeleteCampaign,
     handleCompleteCampaign,
     handleReviewCampaign,
     handleSubmitQualification,
@@ -834,23 +856,7 @@ export default function AksiMudahProvider({ children }) {
 
         <main className={`w-full flex-1 ${isAuthPage ? "" : "min-h-[calc(100dvh-4rem)] space-y-10 pb-12"}`}>
           {notice && (
-            <div
-              role="status"
-              className="pointer-events-none fixed bottom-5 right-5 z-50 flex max-w-md items-start justify-between gap-4 rounded-2xl border border-evergreen/25 bg-surface px-5 py-4 text-sm text-evergreen shadow-xl"
-            >
-              <div className="pointer-events-auto flex items-start gap-2.5">
-                <IconShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
-                <span className="font-medium">{notice}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNotice("")}
-                aria-label="Tutup notifikasi"
-                className="pointer-events-auto rounded-lg p-1 text-evergreen hover:bg-cream"
-              >
-                <IconClose className="h-4 w-4" />
-              </button>
-            </div>
+            <Toast key={notice.id} message={notice.message} onDone={clearNotice} />
           )}
 
           {children}

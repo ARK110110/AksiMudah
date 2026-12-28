@@ -8,6 +8,8 @@ export const authApi = {
   me: (token) => apiRequest("/api/auth/me", { token }),
   updateMe: (payload, token) =>
     apiRequest("/api/users/me", { method: "PATCH", body: payload, token }),
+  changePassword: (payload, token) =>
+    apiRequest("/api/users/me/password", { method: "PATCH", body: payload, token }),
 };
 
 export const categoriesApi = {
@@ -36,6 +38,8 @@ export const campaignsApi = {
     apiRequest(`/api/campaigns/${id}/resubmit`, { method: "PATCH", token }),
   complete: (id, token) =>
     apiRequest(`/api/campaigns/${id}/complete`, { method: "PATCH", token }),
+  remove: (id, token) =>
+    apiRequest(`/api/campaigns/${id}`, { method: "DELETE", token }),
 };
 
 export const membershipsApi = {

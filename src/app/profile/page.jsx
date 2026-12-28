@@ -14,6 +14,7 @@ export default function ProfilePage() {
     handleAuthSuccess,
     handleLogout,
     handleUpdateProfile,
+    handleChangePassword,
     savingProfile,
   } = useAksiMudah();
 
@@ -57,6 +58,7 @@ export default function ProfilePage() {
           onAuthSuccess={handleAuthSuccess}
           onLogout={handleLogout}
           onUpdateProfile={handleUpdateProfile}
+          onChangePassword={handleChangePassword}
           onOpenQualification={() => router.push("/qualification")}
           savingProfile={savingProfile}
         />

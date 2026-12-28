@@ -18,7 +18,7 @@ export default function LandingPage() {
     proofs,
     loadingData,
     totalVerifiedFunds,
-    activeCampaignCount,
+    totalCampaignCount,
     totalMembersCount,
     openFastDonate,
     openCampaignDetail,
@@ -33,7 +33,7 @@ export default function LandingPage() {
     <div className="space-y-14">
       <HeroSolarpunk
         totalVerifiedAmount={totalVerifiedFunds}
-        activeCampaignCount={activeCampaignCount}
+        totalCampaignCount={totalCampaignCount}
         totalMembersCount={totalMembersCount}
         onExplore={() => router.push("/campaigns")}
         onFastDonate={() => openFastDonate(null)}

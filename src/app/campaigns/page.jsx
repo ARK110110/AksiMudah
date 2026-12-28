@@ -1,10 +1,31 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import CampaignCard from "../../components/CampaignCard";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import { IconPlus, IconSearch } from "../../components/Icons";
 import { useAksiMudah } from "../../context/AksiMudahProvider";
+
+const MOBILE_QUERY = "(max-width: 767px)";
+
+function subscribeMobile(callback) {
+  const media = window.matchMedia(MOBILE_QUERY);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+
+const getIsMobile = () => window.matchMedia(MOBILE_QUERY).matches;
+const getServerIsMobile = () => false;
+
+const collectedOf = (c) => Number(c.live_collected_amount ?? c.collected_amount ?? 0);
+
+const SORTERS = {
+  newest: null,
+  az: (a, b) => a.title.localeCompare(b.title, "id"),
+  za: (a, b) => b.title.localeCompare(a.title, "id"),
+  most: (a, b) => collectedOf(b) - collectedOf(a),
+  least: (a, b) => collectedOf(a) - collectedOf(b),
+};
 
 export default function CampaignsPage() {
   const {
@@ -18,8 +39,12 @@ export default function CampaignsPage() {
   } = useAksiMudah();
 
   const [categoryId, setCategoryId] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("active");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
+  const [paging, setPaging] = useState({ key: "", page: 1 });
+  const gridRef = useRef(null);
+  const isMobile = useSyncExternalStore(subscribeMobile, getIsMobile, getServerIsMobile);
 
   const isLeaderOrAdmin =
     viewer?.role === "team_leader";
@@ -37,6 +62,23 @@ export default function CampaignsPage() {
         .some((v) => v.toLowerCase().includes(q));
     });
   }, [campaigns, categoryId, statusFilter, search]);
+
+  const sortedCampaigns = useMemo(
+    () => (SORTERS[sortBy] ? [...filteredCampaigns].sort(SORTERS[sortBy]) : filteredCampaigns),
+    [filteredCampaigns, sortBy]
+  );
+
+  // Halaman kembali ke 1 saat filter, urutan, atau ukuran halaman berubah.
+  const pageSize = isMobile ? 5 : 15;
+  const pagingKey = `${categoryId}|${statusFilter}|${search}|${sortBy}|${pageSize}`;
+  const totalPages = Math.max(1, Math.ceil(sortedCampaigns.length / pageSize));
+  const page = paging.key === pagingKey ? Math.min(paging.page, totalPages) : 1;
+  const pagedCampaigns = sortedCampaigns.slice((page - 1) * pageSize, page * pageSize);
+
+  function goToPage(next) {
+    setPaging({ key: pagingKey, page: next });
+    gridRef.current?.scrollIntoView({ block: "start" });
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-6 pt-8">
@@ -69,8 +111,8 @@ export default function CampaignsPage() {
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="h-12 w-44 appearance-none rounded-full border border-olive/35 bg-surface pl-5 pr-11 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none cursor-pointer"
               >
-                <option value="active">Aktif</option>
                 <option value="all">Semua</option>
+                <option value="active">Aktif</option>
                 <option value="completed">Selesai</option>
               </select>
 
@@ -84,6 +126,18 @@ export default function CampaignsPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
             </div>
+            <select
+              aria-label="Urutkan kampanye"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="h-12 cursor-pointer rounded-full border border-olive/35 bg-surface px-4 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
+            >
+              <option value="newest">Terbaru</option>
+              <option value="az">A - Z</option>
+              <option value="za">Z - A</option>
+              <option value="most">Donasi terbanyak</option>
+              <option value="least">Donasi tersedikit</option>
+            </select>
             {isLeaderOrAdmin && (
               <button
                 type="button"
@@ -147,17 +201,42 @@ export default function CampaignsPage() {
           </div>
         ) : (
           <ErrorBoundary>
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {filteredCampaigns.map((campaign, idx) => (
+            <div ref={gridRef} className="grid scroll-mt-24 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {pagedCampaigns.map((campaign, idx) => (
                 <CampaignCard
                   key={campaign.id}
                   campaign={campaign}
-                  featured={idx === 0 && filteredCampaigns.length >= 2}
+                  featured={idx === 0 && pagedCampaigns.length >= 2}
                   onDonate={(c) => openFastDonate(c)}
                   onSelect={(c) => openCampaignDetail(c)}
                 />
               ))}
             </div>
+            {sortedCampaigns.length >= pageSize && (
+              <nav aria-label="Halaman kampanye" className="mt-8 flex items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page === 1}
+                  aria-label="Halaman sebelumnya"
+                  className="h-11 w-11 rounded-full border border-olive/35 bg-surface text-lg font-bold text-evergreen disabled:opacity-40"
+                >
+                  &lt;
+                </button>
+                <p className="text-sm font-bold text-evergreen tabular-num">
+                  {Math.min(page * pageSize, sortedCampaigns.length)} dari {sortedCampaigns.length}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => goToPage(page + 1)}
+                  disabled={page === totalPages}
+                  aria-label="Halaman berikutnya"
+                  className="h-11 w-11 rounded-full border border-olive/35 bg-surface text-lg font-bold text-evergreen disabled:opacity-40"
+                >
+                  &gt;
+                </button>
+              </nav>
+            )}
           </ErrorBoundary>
         )}
       </section>
