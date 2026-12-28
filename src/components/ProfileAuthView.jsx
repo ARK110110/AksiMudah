@@ -1,24 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { IconEditImage, IconLock, IconShieldCheck } from "./Icons";
-
-function buildAvatarPublicId(viewer) {
-  const rawId = viewer?.id || viewer?.email || "member";
-  const safe = String(rawId)
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 48);
-  return `user_${safe || "member"}_${Date.now()}`;
-}
+import { IconEditImage, IconShieldCheck } from "./Icons";
+import Modal from "./Modal";
+import { uploadAvatar } from "../services/cloudinary";
+import { validateProofFile } from "../utils/guards";
 
 export default function ProfileAuthView({
   viewer,
   onLogin,
   onRegister,
   onUpdateProfile,
+  onChangePassword,
   onLogout,
   onOpenQualification,
 }) {
@@ -26,7 +20,12 @@ export default function ProfileAuthView({
   const [fullName, setFullName] = useState(viewer?.full_name || "");
   const [phone, setPhone] = useState(viewer?.phone || "");
   const [avatarUrl, setAvatarUrl] = useState(viewer?.avatar_url || "");
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [profileBirthDate, setProfileBirthDate] = useState(viewer?.birth_date || "");
+  const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
+  const [passwordMsg, setPasswordMsg] = useState({ type: "", text: "" });
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,47 +34,52 @@ export default function ProfileAuthView({
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function handleAvatarFileChange(e) {
+  // Foto baru diunggah saat "Simpan Profil", supaya pilihan yang batal tidak menumpuk di Cloudinary.
+  function handleAvatarFileChange(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-
-    const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-    if (!cloud || !preset) {
-      setError("Upload foto belum dikonfigurasi.");
+    const invalid = validateProofFile(file);
+    if (invalid) {
+      setError(invalid);
       return;
     }
-
-    setUploadingAvatar(true);
     setError("");
-    setStatusMsg("");
+    setAvatarFile(file);
+    setAvatarUrl(URL.createObjectURL(file));
+    setStatusMsg("Foto dipilih. Klik Simpan Profil untuk menerapkan.");
+  }
+
+  function handleRemoveAvatar() {
+    setAvatarFile(null);
+    setAvatarUrl("");
+    setStatusMsg("Foto akan dihapus setelah Anda klik Simpan Profil.");
+  }
+
+  useEffect(() => {
+    if (!avatarUrl.startsWith("blob:")) return;
+    return () => URL.revokeObjectURL(avatarUrl);
+  }, [avatarUrl]);
+
+  async function handlePasswordSubmit(e) {
+    e.preventDefault();
+    if (passwordForm.next !== passwordForm.confirm) {
+      setPasswordMsg({ type: "error", text: "Konfirmasi password baru tidak cocok." });
+      return;
+    }
+    setChangingPassword(true);
+    setPasswordMsg({ type: "", text: "" });
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("upload_preset", preset);
-      fd.append("folder", "aksimudah/avatars");
-      // Unique public_id per upload avoids unsigned preset overwrite errors when changing photos
-      fd.append("public_id", buildAvatarPublicId(viewer));
-
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, {
-        method: "POST",
-        body: fd,
+      await onChangePassword({
+        current_password: passwordForm.current,
+        new_password: passwordForm.next,
       });
-      const data = await res.json();
-      if (!res.ok || !data?.secure_url) {
-        throw new Error(data?.error?.message || "Gagal memperbarui foto profil.");
-      }
-
-      const versionedUrl = data.version
-        ? `${data.secure_url}?v=${data.version}`
-        : `${data.secure_url}?t=${Date.now()}`;
-      setAvatarUrl(versionedUrl);
-      setStatusMsg("Foto profil diperbarui. Klik Simpan Profil untuk menerapkan.");
+      setPasswordForm({ current: "", next: "", confirm: "" });
+      setPasswordMsg({ type: "ok", text: "Password berhasil diubah." });
     } catch (err) {
-      setError(err?.message || "Gagal memperbarui foto profil.");
+      setPasswordMsg({ type: "error", text: err?.message || "Gagal mengubah password." });
     } finally {
-      setUploadingAvatar(false);
+      setChangingPassword(false);
     }
   }
 
@@ -112,11 +116,18 @@ export default function ProfileAuthView({
     setStatusMsg("");
     setBusy(true);
     try {
-      await onUpdateProfile({
-        full_name: fullName,
-        phone,
-        ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
-      });
+      const payload = { full_name: fullName, phone };
+      if (avatarFile) {
+        payload.avatar_url = await uploadAvatar(avatarFile, viewer.userId);
+      } else if (!avatarUrl && viewer.avatar_url) {
+        payload.avatar_url = null;
+      }
+      if (profileBirthDate && profileBirthDate !== viewer.birth_date) {
+        payload.birth_date = profileBirthDate;
+      }
+      await onUpdateProfile(payload);
+      if (payload.avatar_url) setAvatarUrl(payload.avatar_url);
+      setAvatarFile(null);
       setStatusMsg("Profil berhasil disimpan.");
     } catch (err) {
       setError(err?.message || "Gagal menyimpan profil.");
@@ -149,15 +160,11 @@ export default function ProfileAuthView({
                   aria-label="Ganti foto profil"
                   className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-surface bg-gold text-carbon shadow-sm transition hover:bg-gold-hover"
                 >
-                  {uploadingAvatar ? (
-                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-carbon border-t-transparent" />
-                  ) : (
-                    <IconEditImage className="h-3.5 w-3.5" />
-                  )}
+                  <IconEditImage className="h-3.5 w-3.5" />
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
-                    disabled={uploadingAvatar}
+                    disabled={busy}
                     onChange={handleAvatarFileChange}
                     className="hidden"
                   />
@@ -169,6 +176,16 @@ export default function ProfileAuthView({
                   {viewer.full_name}
                 </h1>
                 <p className="text-sm text-olive">{viewer.email}</p>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveAvatar}
+                    disabled={busy}
+                    className="mt-1 text-xs font-bold text-red-700 underline"
+                  >
+                    Hapus foto
+                  </button>
+                )}
               </div>
             </div>
 
@@ -182,7 +199,7 @@ export default function ProfileAuthView({
               </button>
               <button
                 type="button"
-                onClick={onLogout}
+                onClick={() => setConfirmLogout(true)}
                 className="rounded-full border border-olive/30 px-4 py-2 text-xs font-bold text-carbon hover:bg-cream"
               >
                 Keluar
@@ -225,13 +242,18 @@ export default function ProfileAuthView({
               />
             </div>
 
-            <div className="rounded-2xl border border-olive/20 bg-cream/60 p-4">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-olive">
-                <IconLock className="h-3.5 w-3.5" /> Tanggal Lahir
-              </p>
-              <p className="mt-1 text-base font-extrabold text-evergreen">
-                {viewer.birth_date || "-"}
-              </p>
+            <div>
+              <label htmlFor="profile-birth-date" className="block text-sm font-bold text-evergreen">
+                Tanggal Lahir
+              </label>
+              <input
+                id="profile-birth-date"
+                type="date"
+                required
+                value={profileBirthDate}
+                onChange={(e) => setProfileBirthDate(e.target.value)}
+                className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
+              />
             </div>
 
             <div className="rounded-2xl border border-olive/20 bg-cream/60 p-4">
@@ -255,14 +277,75 @@ export default function ProfileAuthView({
             <div className="sm:col-span-2 flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="submit"
-                disabled={busy || uploadingAvatar}
+                disabled={busy}
                 className="rounded-full bg-gold px-7 py-3 text-sm font-extrabold text-carbon hover:bg-gold-hover disabled:opacity-60"
               >
                 {busy ? "Menyimpan..." : "Simpan Profil"}
               </button>
             </div>
           </form>
+
+          <form onSubmit={handlePasswordSubmit} className="mt-8 space-y-4 border-t border-olive/15 pt-6">
+            <h2 className="text-lg font-bold text-evergreen">Ubah Password</h2>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[
+                { key: "current", label: "Password saat ini", auto: "current-password" },
+                { key: "next", label: "Password baru", auto: "new-password", min: 8 },
+                { key: "confirm", label: "Ulangi password baru", auto: "new-password", min: 8 },
+              ].map((field) => (
+                <label key={field.key} className="block text-sm font-bold text-evergreen">
+                  {field.label}
+                  <input
+                    type="password"
+                    required
+                    minLength={field.min}
+                    autoComplete={field.auto}
+                    value={passwordForm[field.key]}
+                    onChange={(e) => setPasswordForm((f) => ({ ...f, [field.key]: e.target.value }))}
+                    className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base font-normal text-carbon focus:border-evergreen focus:outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+            {passwordMsg.text && (
+              <p
+                role="status"
+                className={`text-sm font-semibold ${passwordMsg.type === "error" ? "text-red-700" : "text-evergreen"}`}
+              >
+                {passwordMsg.text}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={changingPassword}
+              className="rounded-full border border-evergreen px-6 py-3 text-sm font-bold text-evergreen hover:bg-cream disabled:opacity-60"
+            >
+              {changingPassword ? "Menyimpan..." : "Ubah Password"}
+            </button>
+          </form>
         </div>
+
+        {confirmLogout && (
+          <Modal title="Keluar dari akun?" onClose={() => setConfirmLogout(false)}>
+            <p className="text-base text-carbon">Anda perlu masuk lagi untuk mengelola akun.</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(false)}
+                className="h-10 rounded-full border border-olive/40 px-4 text-sm font-bold text-carbon"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="h-10 rounded-full bg-evergreen px-4 text-sm font-bold text-surface"
+              >
+                Keluar
+              </button>
+            </div>
+          </Modal>
+        )}
       </section>
     );
   }

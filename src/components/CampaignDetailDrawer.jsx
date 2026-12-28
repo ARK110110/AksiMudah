@@ -66,6 +66,7 @@ export default function CampaignDetailDrawer({
   const [isEditing, setIsEditing] = useState(false);
 
   const [editCover, setEditCover] = useState(null);
+  const [removeCover, setRemoveCover] = useState(false);
   const [editError, setEditError] = useState("");
   const [saving, setSaving] = useState(false);
   const [contribPaging, setContribPaging] = useState({ campaignId: null, page: 1 });
@@ -181,6 +182,7 @@ export default function CampaignDetailDrawer({
         leader_contact: editContact.trim(),
         group_link: editGroupLink.trim() || null,
         cover_image_file: editCover,
+        ...(removeCover && !editCover ? { cover_image: null } : {}),
       });
       setEditCover(null);
       setIsEditing(false);
@@ -359,6 +361,7 @@ export default function CampaignDetailDrawer({
                         setEditDesc(campaign.description);
                         setEditContact(campaign.leader_contact || "");
                         setEditCover(null);
+                        setRemoveCover(false);
                         setEditError("");
                         setEditGroupLink(campaign.group_link || "");
                         setIsEditing(!isEditing);
@@ -380,6 +383,15 @@ export default function CampaignDetailDrawer({
                         onChange={(e) => setEditCover(e.target.files?.[0] || null)}
                         className="mt-1 block w-full text-sm font-normal"
                       />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm font-semibold text-carbon">
+                      <input
+                        type="checkbox"
+                        checked={removeCover}
+                        disabled={Boolean(editCover)}
+                        onChange={(e) => setRemoveCover(e.target.checked)}
+                      />
+                      Hapus gambar cover saat ini
                     </label>
                     {editError && <p className="text-sm font-semibold text-red-700">{editError}</p>}
                     {saving && <p role="status" className="text-sm text-olive">Menyimpan...</p>}

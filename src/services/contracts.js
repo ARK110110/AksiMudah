@@ -11,6 +11,7 @@ export const CAMPAIGN_STATUS = Object.freeze({
   NEEDS_REVISION: "needs_revision",
   REJECTED: "rejected",
   COMPLETED: "completed",
+  INACTIVE: "inactive",
 });
 
 export const CAMPAIGN_STATUS_LABELS = Object.freeze({
@@ -19,6 +20,7 @@ export const CAMPAIGN_STATUS_LABELS = Object.freeze({
   needs_revision: "Perlu Revisi",
   rejected: "Ditolak",
   completed: "Selesai",
+  inactive: "Nonaktif",
 });
 
 export const MEMBERSHIP_STATUS = Object.freeze({

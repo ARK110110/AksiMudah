@@ -4,7 +4,7 @@ import { formatRupiahCompact } from "@/utils/format";
 
 export default function HeroSolarpunk({
   totalVerifiedAmount = 0,
-  activeCampaignCount = 0,
+  totalCampaignCount = 0,
   totalMembersCount = 0,
   onExplore,
   onFastDonate,
@@ -54,9 +54,9 @@ export default function HeroSolarpunk({
             </div>
             <div>
               <p className="text-xl font-extrabold text-evergreen tabular-num sm:text-2xl">
-                {activeCampaignCount}
+                {totalCampaignCount}
               </p>
-              <p className="mt-1 text-sm text-olive">Kampanye aktif</p>
+              <p className="mt-1 text-sm text-olive">Total Kampanye</p>
             </div>
             <div>
               <p className="text-xl font-extrabold text-evergreen tabular-num sm:text-2xl">

@@ -2,13 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authApi } from "../services/aksimudahApi";
 import { setStoredToken } from "../services/apiClient";
 import { computeAgeFromBirthDate } from "../utils/format";
-import { IconBrandMarkDark, IconEye, IconEyeOff, IconLock } from "./Icons";
+import { IconArrowRight, IconBrandMarkDark, IconEye, IconEyeOff, IconLock } from "./Icons";
 
 export default function AuthSplitCard({ mode = "register", onSuccess }) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -109,6 +111,11 @@ export default function AuthSplitCard({ mode = "register", onSuccess }) {
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleBack() {
+    if (window.history.length > 1) router.back();
+    else router.push("/");
   }
 
   const showcasePanel = (
@@ -371,7 +378,15 @@ export default function AuthSplitCard({ mode = "register", onSuccess }) {
   );
 
   return (
-    <div className="grid min-h-screen w-full bg-surface p-4 sm:p-6 lg:grid-cols-12 lg:gap-6">
+    <div className="relative grid min-h-screen w-full bg-surface p-4 pt-16 sm:p-6 sm:pt-20 lg:grid-cols-12 lg:gap-6 lg:pt-6">
+      <button
+        type="button"
+        onClick={handleBack}
+        aria-label="Kembali"
+        className="absolute left-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-olive/35 bg-surface text-evergreen shadow-sm hover:bg-cream"
+      >
+        <IconArrowRight className="h-5 w-5 rotate-180" />
+      </button>
       {isRegister ? (
         <>
           <div className="lg:col-span-7">{registerFormPanel}</div>

@@ -22,6 +22,7 @@ import {
 } from "../../src/utils/format";
 import { canCompleteCampaign } from "../../src/utils/guards";
 import InterviewScheduler from "./InterviewScheduler";
+import Modal from "./Modal";
 
 export default function DashboardWorkspace({
   viewer,
@@ -34,6 +35,7 @@ export default function DashboardWorkspace({
   onReviewQualification,
   onAddCategory,
   onDeleteCategory,
+  onDeactivateCampaign,
 }) {
   const [subTab, setSubTab] = useState("campaigns");
   const [qualFilter, setQualFilter] = useState("all");
@@ -41,6 +43,10 @@ export default function DashboardWorkspace({
   const [catError, setCatError] = useState("");
   const [reviewingId, setReviewingId] = useState(null);
   const [reviewNote, setReviewNote] = useState("");
+  const [campaignSearch, setCampaignSearch] = useState("");
+  const [deactivatingId, setDeactivatingId] = useState(null);
+  const [deactivateError, setDeactivateError] = useState("");
+  const [deactivateBusy, setDeactivateBusy] = useState(false);
 
   const [qualReviewDrafts, setQualReviewDrafts] = useState({});
 
@@ -49,10 +55,11 @@ export default function DashboardWorkspace({
   const pendingCount = campaigns.filter((c) => c.status === "pending_approval").length;
   const completedCount = campaigns.filter((c) => c.status === "completed").length;
   const revisionCount = campaigns.filter((c) => c.status === "needs_revision").length;
+  const inactiveCount = campaigns.filter((c) => c.status === "inactive").length;
   const mentoredCount = campaigns.filter((c) => c.needs_mentoring).length;
 
   const approvedCampaigns = campaigns.filter(
-    (c) => c.status === "active" || c.status === "completed"
+    (c) => c.status === "active" || c.status === "completed" || c.status === "inactive"
   );
   const totalVerified = approvedCampaigns.reduce(
     (sum, c) => sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
@@ -64,6 +71,36 @@ export default function DashboardWorkspace({
   const filteredQuals = qualifications.filter((q) =>
     qualFilter === "all" ? true : q.status === qualFilter
   );
+
+  const term = campaignSearch.trim().toLowerCase();
+  const shownCampaigns = term
+    ? campaigns.filter((c) =>
+        [c.title, c.location, c.leader_name, c.category_name]
+          .filter(Boolean)
+          .some((v) => v.toLowerCase().includes(term))
+      )
+    : campaigns;
+
+  const reviewing = campaigns.find((c) => c.id === reviewingId);
+  const deactivating = campaigns.find((c) => c.id === deactivatingId);
+
+  function submitReview(decision) {
+    onReviewCampaign(reviewing.id, decision, reviewNote);
+    setReviewingId(null);
+  }
+
+  async function handleConfirmDeactivate() {
+    setDeactivateBusy(true);
+    setDeactivateError("");
+    try {
+      await onDeactivateCampaign(deactivating.id);
+      setDeactivatingId(null);
+    } catch (err) {
+      setDeactivateError(err?.message || "Gagal menonaktifkan kampanye.");
+    } finally {
+      setDeactivateBusy(false);
+    }
+  }
 
   function getQualDraft(q) {
     return (
@@ -122,6 +159,7 @@ export default function DashboardWorkspace({
     { label: "Menunggu", count: pendingCount, color: "bg-gold" },
     { label: "Perlu Revisi", count: revisionCount, color: "bg-olive" },
     { label: "Selesai", count: completedCount, color: "bg-evergreen/45" },
+    { label: "Nonaktif", count: inactiveCount, color: "bg-carbon/30" },
   ];
 
   const miniBars = [38, 56, 44, 72, 66, 84, Math.max(24, overallPct)];
@@ -138,7 +176,7 @@ export default function DashboardWorkspace({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 rounded-full border border-olive/25 bg-surface p-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:rounded-full sm:border sm:border-olive/25 sm:bg-surface sm:p-2">
           {[
             { id: "campaigns", label: `Kampanye (${campaigns.length})` },
             ...(isAdmin
@@ -152,10 +190,10 @@ export default function DashboardWorkspace({
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`h-10 rounded-full px-4 text-sm font-bold transition ${
+              className={`h-11 rounded-xl border px-3 text-sm font-bold transition sm:h-10 sm:rounded-full sm:border-0 sm:px-4 ${
                 subTab === tab.id
-                  ? "bg-evergreen text-surface"
-                  : "text-carbon hover:bg-cream"
+                  ? "border-evergreen bg-evergreen text-surface"
+                  : "border-olive/30 bg-surface text-carbon hover:bg-cream"
               }`}
             >
               {tab.label}
@@ -183,7 +221,7 @@ export default function DashboardWorkspace({
               <span className="inline-flex items-center gap-1 rounded-full bg-cream/15 px-3 py-1 text-xs font-bold text-gold">
                 {overallPct}% dari {formatRupiahCompact(totalTarget)}
               </span>
-              <p className="mt-2 text-xs text-cream/70">Dari kampanye aktif dan selesai</p>
+              <p className="mt-2 text-xs text-cream/70">Dari kampanye aktif, selesai, dan nonaktif</p>
             </div>
             <div className="flex h-14 items-end gap-2" aria-hidden="true">
               {miniBars.map((h, i) => (
@@ -271,9 +309,18 @@ export default function DashboardWorkspace({
             <span className="text-sm text-olive">Klik judul untuk membuka detail, bukti, dan anggota</span>
           </div>
 
+          <input
+            type="search"
+            value={campaignSearch}
+            onChange={(e) => setCampaignSearch(e.target.value)}
+            aria-label="Cari kampanye"
+            placeholder="Cari judul, lokasi, leader, atau kategori..."
+            className="mt-4 h-11 w-full rounded-full border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none sm:max-w-md"
+          />
+
           <div className="mt-6 overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-base">
-              <thead>
+            <table className="block w-full text-left text-base md:table md:min-w-[680px]">
+              <thead className="hidden md:table-header-group">
                 <tr className="border-b border-olive/25 text-xs font-bold uppercase tracking-wider text-olive">
                   <th className="py-4 pr-4">Kampanye</th>
                   <th className="py-4 pr-4">Dana</th>
@@ -282,22 +329,22 @@ export default function DashboardWorkspace({
                   <th className="py-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody>
-                {campaigns.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-6 text-center text-olive">
-                      Belum ada kampanye.
+              <tbody className="block md:table-row-group">
+                {shownCampaigns.length === 0 && (
+                  <tr className="block md:table-row">
+                    <td colSpan={5} className="block py-6 text-center text-olive md:table-cell">
+                      {term ? "Tidak ada kampanye yang cocok." : "Belum ada kampanye."}
                     </td>
                   </tr>
                 )}
-                {campaigns.map((c) => {
+                {shownCampaigns.map((c) => {
                   const pct = calcProgressPercent(
                     c.live_collected_amount ?? c.collected_amount,
                     c.target_amount
                   );
                   return (
-                    <tr key={c.id} className="border-b border-olive/15 last:border-b-0">
-                      <td className="py-4 pr-4">
+                    <tr key={c.id} className="block border-b border-olive/15 py-4 last:border-b-0 md:table-row md:py-0">
+                      <td className="block py-2 md:table-cell md:py-4 md:pr-4">
                         <button
                           type="button"
                           onClick={() => onSelectCampaign(c)}
@@ -309,7 +356,7 @@ export default function DashboardWorkspace({
                           {c.category_name} · {c.location} · {c.leader_name}
                         </p>
                       </td>
-                      <td className="py-4 pr-4">
+                      <td className="block py-2 md:table-cell md:py-4 md:pr-4">
                         <p className="text-sm font-bold text-evergreen tabular-num">
                           {(isAdmin ? formatRupiahCompact : formatRupiah)(
                             c.live_collected_amount ?? c.collected_amount
@@ -319,7 +366,7 @@ export default function DashboardWorkspace({
                           <div className="h-full bg-evergreen" style={{ width: `${pct}%` }} />
                         </div>
                       </td>
-                      <td className="py-4 pr-4">
+                      <td className="block py-2 md:table-cell md:py-4 md:pr-4">
                         <span
                           className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${
                             c.status === "active"
@@ -332,16 +379,17 @@ export default function DashboardWorkspace({
                           {CAMPAIGN_STATUS_LABELS[c.status] || c.status}
                         </span>
                       </td>
-                      <td className="py-4 pr-4 text-sm font-semibold text-carbon">
+                      <td className="block py-2 text-sm font-semibold text-carbon md:table-cell md:py-4 md:pr-4">
+                        <span className="text-olive md:hidden">Mentor: </span>
                         {c.needs_mentoring ? "Ya" : "Mandiri"}
                       </td>
-                      <td className="py-4 text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-2">
+                      <td className="block py-2 md:table-cell md:py-4 md:text-right">
+                        <div className="flex flex-wrap items-center gap-2 md:justify-end">
                           {isAdmin && c.status !== "completed" && (
                             <button
                               type="button"
                               onClick={() => {
-                                setReviewingId(reviewingId === c.id ? null : c.id);
+                                setReviewingId(c.id);
                                 setReviewNote("");
                               }}
                               className="h-10 rounded-full border border-evergreen/35 px-4 text-sm font-bold text-evergreen hover:bg-cream"
@@ -358,51 +406,19 @@ export default function DashboardWorkspace({
                               Selesaikan
                             </button>
                           )}
+                          {isAdmin && c.status === "active" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeactivateError("");
+                                setDeactivatingId(c.id);
+                              }}
+                              className="h-10 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
+                            >
+                              Nonaktifkan
+                            </button>
+                          )}
                         </div>
-
-                        {reviewingId === c.id && (
-                          <div className="mt-4 rounded-2xl border border-olive/30 bg-canvas p-4 text-left">
-                            <input
-                              type="text"
-                              value={reviewNote}
-                              onChange={(e) => setReviewNote(e.target.value)}
-                              placeholder="Catatan moderasi admin..."
-                              className="h-10 w-full rounded-xl border border-olive/35 bg-surface px-4 text-sm"
-                            />
-                            <div className="mt-2 flex flex-wrap justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onReviewCampaign(c.id, "needs_revision", reviewNote);
-                                  setReviewingId(null);
-                                }}
-                                className="h-8 rounded-full border border-olive/40 bg-surface px-4 text-xs font-bold text-carbon"
-                              >
-                                Perlu Revisi
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onReviewCampaign(c.id, "rejected", reviewNote);
-                                  setReviewingId(null);
-                                }}
-                                className="h-8 rounded-full border border-red-300 bg-red-50 px-4 text-xs font-bold text-red-700"
-                              >
-                                Tolak
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onReviewCampaign(c.id, "approved", reviewNote);
-                                  setReviewingId(null);
-                                }}
-                                className="h-8 rounded-full bg-gold px-4 text-xs font-bold text-carbon"
-                              >
-                                Setujui → Aktif
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       </td>
                     </tr>
                   );
@@ -411,6 +427,85 @@ export default function DashboardWorkspace({
             </table>
           </div>
         </div>
+      )}
+
+      {reviewing && (
+        <Modal title="Moderasi kampanye" onClose={() => setReviewingId(null)}>
+          <p className="text-base font-semibold text-carbon">{reviewing.title}</p>
+          <textarea
+            rows={3}
+            value={reviewNote}
+            onChange={(e) => setReviewNote(e.target.value)}
+            aria-label="Catatan moderasi"
+            placeholder="Catatan moderasi admin..."
+            className="w-full rounded-xl border border-olive/35 bg-canvas p-3 text-sm"
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReviewingId(null)}
+              className="h-10 rounded-full px-4 text-sm font-bold text-olive"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => submitReview("needs_revision")}
+              className="h-10 rounded-full border border-olive/40 bg-surface px-4 text-sm font-bold text-carbon"
+            >
+              Perlu Revisi
+            </button>
+            <button
+              type="button"
+              onClick={() => submitReview("rejected")}
+              className="h-10 rounded-full border border-red-300 bg-red-50 px-4 text-sm font-bold text-red-700"
+            >
+              Tolak
+            </button>
+            <button
+              type="button"
+              onClick={() => submitReview("approved")}
+              className="h-10 rounded-full bg-gold px-4 text-sm font-bold text-carbon"
+            >
+              Setujui → Aktif
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {deactivating && (
+        <Modal
+          title="Nonaktifkan kampanye?"
+          onClose={() => !deactivateBusy && setDeactivatingId(null)}
+        >
+          <p className="text-base text-carbon">
+            &ldquo;{deactivating.title}&rdquo; akan disembunyikan dari publik dan tidak bisa menerima donasi.
+            Data dan dana tetap tersimpan. Untuk mengaktifkan lagi, pilih Moderasi lalu Setujui.
+          </p>
+          {deactivateError && (
+            <p role="alert" className="text-sm font-semibold text-red-700">
+              {deactivateError}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={deactivateBusy}
+              onClick={() => setDeactivatingId(null)}
+              className="h-10 rounded-full border border-olive/40 px-4 text-sm font-bold text-carbon"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={deactivateBusy}
+              onClick={handleConfirmDeactivate}
+              className="h-10 rounded-full bg-red-700 px-4 text-sm font-bold text-surface disabled:opacity-60"
+            >
+              {deactivateBusy ? "Memproses..." : "Nonaktifkan"}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {subTab === "qualifications" && isAdmin && (
