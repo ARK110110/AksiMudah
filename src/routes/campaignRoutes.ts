@@ -13,9 +13,10 @@ import * as campaignController from "../controllers/campaignControllers.ts";
 export const campaignsRouter = Router();
 
 campaignsRouter.get("/", optionalAuth, validate(listCampaignsSchema), campaignController.list);
+campaignsRouter.get("/stats", campaignController.stats);
 campaignsRouter.get("/:id", optionalAuth, validate(campaignIdParamSchema), campaignController.getById);
 campaignsRouter.post("/", requireAuth, requireRole("team_leader"), validate(createCampaignSchema), campaignController.create);
 campaignsRouter.patch("/:id", requireAuth, requireCampaignOwner, validate(updateCampaignSchema), campaignController.update);
 campaignsRouter.patch("/:id/complete", requireAuth, requireOwnerOrAdmin, validate(campaignIdParamSchema), campaignController.complete);
 campaignsRouter.patch("/:id/resubmit", requireAuth, requireCampaignOwner, validate(campaignIdParamSchema), campaignController.resubmit);
-campaignsRouter.delete("/:id", requireAuth, requireRole("admin"), validate(campaignIdParamSchema), campaignController.remove);
+campaignsRouter.patch("/:id/deactivate", requireAuth, requireRole("admin"), validate(campaignIdParamSchema), campaignController.deactivate);

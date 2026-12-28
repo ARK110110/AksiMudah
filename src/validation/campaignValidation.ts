@@ -6,7 +6,7 @@ export const listCampaignsSchema = z.object({
   params: z.object({}).optional(),
   query: z.object({
     category_id: z.coerce.number().int().positive().optional(),
-    status: z.enum(["pending_approval", "needs_revision", "active", "completed", "rejected"]).optional(),
+    status: z.enum(["pending_approval", "needs_revision", "active", "completed", "rejected", "inactive"]).optional(),
     search: z.string().trim().max(150).optional(),
   }),
 });

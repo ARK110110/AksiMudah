@@ -36,7 +36,12 @@ async function fetchCampaignById(campaignId: number, user?: JwtUserPayload) {
       coalesce((
         select sum(amount) from campaign_contributions
         where campaign_id = c.id and type = 'money' and status = 'verified'
-      ), 0) as live_collected_amount
+      ), 0) as live_collected_amount,
+      (
+        select count(distinct coalesce(concat('u', user_id), concat('n', lower(donor_name)), concat('c', id)))
+        from campaign_contributions
+        where campaign_id = c.id and status = 'verified'
+      ) as donor_count
      from campaigns c
      join categories cat on cat.id = c.category_id
      join \`user\` u on u.id = c.leader_id
@@ -121,7 +126,12 @@ export async function list(req: Request, res: Response, next: NextFunction) {
         (
           select count(*) from campaign_members
           where campaign_id = c.id and status = 'approved'
-        ) as members_count
+        ) as members_count,
+        (
+          select count(distinct coalesce(concat('u', user_id), concat('n', lower(donor_name)), concat('c', id)))
+          from campaign_contributions
+          where campaign_id = c.id and status = 'verified'
+        ) as donor_count
       from campaigns c
       join categories cat on cat.id = c.category_id
       join \`user\` u on u.id = c.leader_id
@@ -300,57 +310,28 @@ export async function complete(req: Request, res: Response, next: NextFunction) 
   }
 }
 
-export async function remove(req: Request, res: Response, next: NextFunction) {
-  const campaignId = Number(req.params.id);
-  let images: string[] = [];
+export async function deactivate(req: Request, res: Response, next: NextFunction) {
   try {
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-
-      const [campaigns] = await conn.query<CampaignRow[]>(
-        "select cover_image from campaigns where id = ? for update",
-        [campaignId]
-      );
-      if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
-
-      // Dana terverifikasi, atau pembayaran yang masih bisa masuk (token Snap berlaku 24 jam).
-      const [funds] = await conn.query<RowDataPacket[]>(
-        `select id from campaign_contributions
-         where campaign_id = ? and type = 'money'
-           and (
-             status = 'verified'
-             or payment_status in ('settlement', 'capture', 'authorize')
-             or (payment_status = 'pending' and created_at > now() - interval 1 day)
-           )
-         limit 1 for update`,
-        [campaignId]
-      );
-      if (funds.length > 0) {
-        throw fail.conflict(
-          "Kampanye tidak bisa dihapus karena sudah ada dana donasi atau pembayaran yang sedang diproses."
-        );
-      }
-
-      const [proofs] = await conn.query<RowDataPacket[]>(
-        "select image_url from campaign_proofs where campaign_id = ?",
-        [campaignId]
-      );
-      images = [campaigns[0].cover_image, ...proofs.map((p) => p.image_url)].filter(
-        (url): url is string => Boolean(url)
-      );
-
-      await conn.query("delete from campaigns where id = ?", [campaignId]);
-      await conn.commit();
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
+    const campaignId = Number(req.params.id);
+    const [result] = await pool.query<ResultSetHeader>(
+      "update campaigns set status = 'inactive' where id = ? and status = 'active'",
+      [campaignId]
+    );
+    if (result.affectedRows === 0) {
+      throw fail.badRequest("Hanya kampanye berstatus Aktif yang bisa dinonaktifkan");
     }
 
-    for (const url of images) await deleteImageIfUnused(url);
-    res.json({ success: true, data: { id: campaignId } });
+    const data = await fetchCampaignById(campaignId, req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function stats(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const [rows] = await pool.query<RowDataPacket[]>("select count(*) as total from campaigns where status in ('active', 'completed')");
+    res.json({ success: true, data: { total: Number(rows[0].total) } });
   } catch (err) {
     next(err);
   }
