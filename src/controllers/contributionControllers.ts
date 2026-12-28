@@ -151,7 +151,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
            cc.*,
            case
              when cc.is_anonymous = 1 then 'Anonim'
-             else coalesce(u.full_name, cc.donor_name, 'Donatur Guest')
+             else coalesce(nullif(cc.donor_name, ''), u.full_name, 'Donatur Guest')
            end as donor_name
          from campaign_contributions cc
          left join \`user\` u on u.id = cc.user_id
@@ -169,7 +169,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
          case when cc.is_anonymous = 1 then null else cc.user_id end as user_id,
          case
            when cc.is_anonymous = 1 then 'Anonim'
-           else coalesce(u.full_name, cc.donor_name, 'Anonim')
+           else coalesce(nullif(cc.donor_name, ''), u.full_name, 'Anonim')
          end as donor_name
        from campaign_contributions cc
        left join \`user\` u on u.id = cc.user_id
@@ -248,11 +248,12 @@ export async function create(req: Request, res: Response, next: NextFunction) {
 
       const [result] = await pool.query<ResultSetHeader>(
         `insert into campaign_contributions
-          (campaign_id, user_id, type, amount, description, status, is_anonymous, goods_category)
-         values (?, ?, ?, ?, ?, 'pledged', ?, ?)`,
+          (campaign_id, user_id, donor_name, type, amount, description, status, is_anonymous, goods_category)
+         values (?, ?, ?, ?, ?, ?, 'pledged', ?, ?)`,
         [
           campaignId,
           req.user.id,
+          input.is_anonymous ? null : input.donor_name?.trim() || null,
           input.type,
           input.amount,
           input.description ?? null,

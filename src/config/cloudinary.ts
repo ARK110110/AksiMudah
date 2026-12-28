@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { v2 as cloudinary } from "cloudinary";
 import { CloudinaryStorage } from "multer-storage-cloudinary";
 import multer from "multer";
@@ -14,7 +15,7 @@ cloudinary.config({
 const proofStorage = new CloudinaryStorage({
   cloudinary,
   params: async (_req, _file) => ({
-    folder: "aksimudah/proofs",
+    public_id: `aksimudah/proofs/${randomUUID()}`,
     allowed_formats: ["jpg", "jpeg", "png", "webp"],
     transformation: [{ quality: "auto", fetch_format: "auto" }],
   }),

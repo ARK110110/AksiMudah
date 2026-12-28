@@ -18,3 +18,4 @@ campaignsRouter.post("/", requireAuth, requireRole("team_leader"), validate(crea
 campaignsRouter.patch("/:id", requireAuth, requireCampaignOwner, validate(updateCampaignSchema), campaignController.update);
 campaignsRouter.patch("/:id/complete", requireAuth, requireOwnerOrAdmin, validate(campaignIdParamSchema), campaignController.complete);
 campaignsRouter.patch("/:id/resubmit", requireAuth, requireCampaignOwner, validate(campaignIdParamSchema), campaignController.resubmit);
+campaignsRouter.delete("/:id", requireAuth, requireRole("admin"), validate(campaignIdParamSchema), campaignController.remove);

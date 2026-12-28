@@ -3,6 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
 import { calculateAge } from "../utils/age.ts";
+import { deleteImageIfUnused } from "../utils/cloudinaryAssets.ts";
 import type { JwtUserPayload } from "../middlewares/authMiddleware.ts";
 
 interface CampaignRow extends RowDataPacket {
@@ -234,10 +235,21 @@ export async function update(req: Request, res: Response, next: NextFunction) {
       params.push(input.cover_image);
     }
 
+    let previousCover: string | null = null;
+    if (input.cover_image !== undefined) {
+      const [rows] = await pool.query<CampaignRow[]>(
+        "select cover_image from campaigns where id = ? limit 1",
+        [campaignId]
+      );
+      previousCover = rows[0]?.cover_image ?? null;
+    }
+
     if (sets.length > 0) {
       params.push(campaignId);
       await pool.query(`update campaigns set ${sets.join(", ")} where id = ?`, params);
     }
+
+    if (previousCover !== input.cover_image) await deleteImageIfUnused(previousCover);
 
     const data = await fetchCampaignById(campaignId, req.user);
     res.json({ success: true, data });
@@ -283,6 +295,62 @@ export async function complete(req: Request, res: Response, next: NextFunction) 
     await pool.query("update campaigns set status = 'completed' where id = ?", [campaignId]);
     const data = await fetchCampaignById(campaignId, req.user);
     res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function remove(req: Request, res: Response, next: NextFunction) {
+  const campaignId = Number(req.params.id);
+  let images: string[] = [];
+  try {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [campaigns] = await conn.query<CampaignRow[]>(
+        "select cover_image from campaigns where id = ? for update",
+        [campaignId]
+      );
+      if (campaigns.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+
+      // Dana terverifikasi, atau pembayaran yang masih bisa masuk (token Snap berlaku 24 jam).
+      const [funds] = await conn.query<RowDataPacket[]>(
+        `select id from campaign_contributions
+         where campaign_id = ? and type = 'money'
+           and (
+             status = 'verified'
+             or payment_status in ('settlement', 'capture', 'authorize')
+             or (payment_status = 'pending' and created_at > now() - interval 1 day)
+           )
+         limit 1 for update`,
+        [campaignId]
+      );
+      if (funds.length > 0) {
+        throw fail.conflict(
+          "Kampanye tidak bisa dihapus karena sudah ada dana donasi atau pembayaran yang sedang diproses."
+        );
+      }
+
+      const [proofs] = await conn.query<RowDataPacket[]>(
+        "select image_url from campaign_proofs where campaign_id = ?",
+        [campaignId]
+      );
+      images = [campaigns[0].cover_image, ...proofs.map((p) => p.image_url)].filter(
+        (url): url is string => Boolean(url)
+      );
+
+      await conn.query("delete from campaigns where id = ?", [campaignId]);
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+
+    for (const url of images) await deleteImageIfUnused(url);
+    res.json({ success: true, data: { id: campaignId } });
   } catch (err) {
     next(err);
   }

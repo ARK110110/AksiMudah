@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
+import { deleteImageIfUnused } from "../utils/cloudinaryAssets.ts";
 
 export async function list(req: Request, res: Response, next: NextFunction) {
   try {
@@ -83,11 +84,17 @@ export async function remove(req: Request, res: Response, next: NextFunction) {
     const campaignId = Number(req.params.id);
     const proofId = Number(req.params.proofId);
 
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "select image_url from campaign_proofs where id = ? and campaign_id = ? limit 1",
+      [proofId, campaignId]
+    );
+
     const [result] = await pool.query<ResultSetHeader>(
       "delete from campaign_proofs where id = ? and campaign_id = ?",
       [proofId, campaignId]
     );
     if (result.affectedRows === 0) throw fail.notFound("Bukti penyaluran tidak ditemukan");
+    await deleteImageIfUnused(existing[0]?.image_url);
     res.json({ success: true, data: { deleted: true, id: proofId } });
   } catch (err) {
     next(err);

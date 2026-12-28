@@ -5,6 +5,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
 import { calculateAge } from "../utils/age.ts";
+import { deleteImageIfUnused } from "../utils/cloudinaryAssets.ts";
 import type { UserRole } from "../middlewares/authMiddleware.ts";
 import type { UserProfile } from "../types/authTypes.ts";
 
@@ -134,6 +135,16 @@ export async function me(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+function assertValidBirthDate(birthDate: string) {
+  const parsed = new Date(`${birthDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== birthDate) {
+    throw fail.badRequest("Tanggal lahir tidak valid");
+  }
+  const age = calculateAge(birthDate);
+  if (age > 100) throw fail.badRequest("Tahun lahir tidak valid. Usia maksimal 100 tahun");
+  if (age < 13) throw fail.badRequest("Usia minimal 13 tahun");
+}
+
 export async function updateMe(req: Request, res: Response, next: NextFunction) {
   try {
     if (!req.user) return next(fail.unauthorized());
@@ -153,10 +164,27 @@ export async function updateMe(req: Request, res: Response, next: NextFunction) 
       params.push(req.body.avatar_url);
     }
 
+    if (req.body.birth_date !== undefined) {
+      assertValidBirthDate(req.body.birth_date);
+      sets.push("birth_date = ?");
+      params.push(req.body.birth_date);
+    }
+
+    let previousAvatar: string | null = null;
+    if (req.body.avatar_url !== undefined) {
+      const [current] = await pool.query<DbUserRow[]>(
+        "select avatar_url from `user` where id = ? limit 1",
+        [req.user.id]
+      );
+      previousAvatar = current[0]?.avatar_url ?? null;
+    }
+
     if (sets.length > 0) {
       params.push(req.user.id);
       await pool.query(`update \`user\` set ${sets.join(", ")} where id = ?`, params);
     }
+
+    if (previousAvatar !== req.body.avatar_url) await deleteImageIfUnused(previousAvatar);
 
     const [rows] = await pool.query<DbUserRow[]>(
       `select id, full_name, email, phone, avatar_url, password_hash, birth_date, role, created_at
@@ -165,6 +193,28 @@ export async function updateMe(req: Request, res: Response, next: NextFunction) 
     );
     if (rows.length === 0) throw fail.notFound("Akun tidak ditemukan");
     res.json({ success: true, data: toUserProfile(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function changePassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return next(fail.unauthorized());
+    const { current_password, new_password } = req.body;
+
+    const [rows] = await pool.query<DbUserRow[]>(
+      "select password_hash from `user` where id = ? limit 1",
+      [req.user.id]
+    );
+    if (rows.length === 0) throw fail.notFound("Akun tidak ditemukan");
+    if (!(await bcrypt.compare(current_password, rows[0].password_hash))) {
+      throw fail.badRequest("Password saat ini salah");
+    }
+
+    const passwordHash = await bcrypt.hash(new_password, 10);
+    await pool.query("update `user` set password_hash = ? where id = ?", [passwordHash, req.user.id]);
+    res.json({ success: true, data: { updated: true } });
   } catch (err) {
     next(err);
   }
