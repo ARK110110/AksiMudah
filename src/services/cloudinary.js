@@ -25,8 +25,8 @@ function uniqueSuffix() {
   return `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function uploadCampaignCover(file) {
-  return uploadImage(file, `aksimudah/covers/cover_${uniqueSuffix()}`);
+export function uploadCampaignCover(file, userId) {
+  return uploadImage(file, `aksimudah/covers/cover_${userId}_${uniqueSuffix()}`);
 }
 
 export function uploadAvatar(file, userId) {

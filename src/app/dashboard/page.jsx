@@ -20,7 +20,7 @@ export default function DashboardPage() {
     handleReviewQualification,
     handleAddCategory,
     handleDeleteCategory,
-    handleDeleteCampaign,
+    handleDeactivateCampaign,
   } = useAksiMudah();
   const router = useRouter();
 
@@ -56,7 +56,7 @@ export default function DashboardPage() {
           onReviewQualification={handleReviewQualification}
           onAddCategory={handleAddCategory}
           onDeleteCategory={handleDeleteCategory}
-          onDeleteCampaign={handleDeleteCampaign}
+          onDeactivateCampaign={handleDeactivateCampaign}
         />
       </ErrorBoundary>
     </div>

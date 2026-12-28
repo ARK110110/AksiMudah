@@ -284,45 +284,6 @@ export default function ProfileAuthView({
               </button>
             </div>
           </form>
-
-          <form onSubmit={handlePasswordSubmit} className="mt-8 space-y-4 border-t border-olive/15 pt-6">
-            <h2 className="text-lg font-bold text-evergreen">Ubah Password</h2>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {[
-                { key: "current", label: "Password saat ini", auto: "current-password" },
-                { key: "next", label: "Password baru", auto: "new-password", min: 8 },
-                { key: "confirm", label: "Ulangi password baru", auto: "new-password", min: 8 },
-              ].map((field) => (
-                <label key={field.key} className="block text-sm font-bold text-evergreen">
-                  {field.label}
-                  <input
-                    type="password"
-                    required
-                    minLength={field.min}
-                    autoComplete={field.auto}
-                    value={passwordForm[field.key]}
-                    onChange={(e) => setPasswordForm((f) => ({ ...f, [field.key]: e.target.value }))}
-                    className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base font-normal text-carbon focus:border-evergreen focus:outline-none"
-                  />
-                </label>
-              ))}
-            </div>
-            {passwordMsg.text && (
-              <p
-                role="status"
-                className={`text-sm font-semibold ${passwordMsg.type === "error" ? "text-red-700" : "text-evergreen"}`}
-              >
-                {passwordMsg.text}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={changingPassword}
-              className="rounded-full border border-evergreen px-6 py-3 text-sm font-bold text-evergreen hover:bg-cream disabled:opacity-60"
-            >
-              {changingPassword ? "Menyimpan..." : "Ubah Password"}
-            </button>
-          </form>
         </div>
 
         {confirmLogout && (

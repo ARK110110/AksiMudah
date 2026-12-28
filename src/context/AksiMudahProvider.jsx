@@ -25,6 +25,7 @@ import {
   proofsApi,
   qualificationsApi,
   reviewsApi,
+  uploadsApi,
 } from "../services/aksimudahApi";
 import { uploadCampaignCover } from "../services/cloudinary";
 import { getStoredToken, setStoredToken } from "../services/apiClient";
@@ -57,6 +58,7 @@ const ALL_CAMPAIGN_STATUSES = [
   "needs_revision",
   "completed",
   "rejected",
+  "inactive",
 ];
 
 function mergeById(existing, incoming) {
@@ -100,6 +102,7 @@ export default function AksiMudahProvider({ children }) {
   const [fastDonateKey, setFastDonateKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [totalCampaignCount, setTotalCampaignCount] = useState(0);
 
   const notify = useCallback((msg) => {
     setNotice({ id: Date.now(), message: msg });
@@ -108,6 +111,11 @@ export default function AksiMudahProvider({ children }) {
   const clearNotice = useCallback(() => setNotice(null), []);
 
   const refreshPublicData = useCallback(async (authToken = null) => {
+    campaignsApi
+      .stats()
+      .then((res) => setTotalCampaignCount(res?.data?.total ?? 0))
+      .catch(() => {});
+
     const [catRes, ...campaignResults] = await Promise.allSettled([
       categoriesApi.list(),
       ...ALL_CAMPAIGN_STATUSES.map((status) => campaignsApi.list({ status }, authToken)),
@@ -319,10 +327,6 @@ export default function AksiMudahProvider({ children }) {
       ),
     [campaigns]
   );
-  const totalCampaignCount = useMemo(
-    () => campaigns.filter((c) => c.status === "active" || c.status === "completed").length,
-    [campaigns]
-  );
   const totalMembersCount = useMemo(
     () => campaigns.reduce((sum, c) => sum + Number(c.members_count || 0), 0),
     [campaigns]
@@ -391,7 +395,7 @@ export default function AksiMudahProvider({ children }) {
       const payload = { full_name, phone };
       if (avatar_url !== undefined) payload.avatar_url = avatar_url;
       if (birth_date !== undefined) payload.birth_date = birth_date;
-      const res = await authApi.updateMe(payload, token);
+      const res = await saveWithUpload(avatar_url, () => authApi.updateMe(payload, token));
       const rawUpdated = res?.data?.user || res?.user || res?.data || res;
       const updated = normalizeUserProfile(rawUpdated);
       if (updated) {
@@ -412,23 +416,32 @@ export default function AksiMudahProvider({ children }) {
     notify("Password berhasil diubah.");
   }
 
-  async function handleDeleteCampaign(campaignId) {
+  async function handleDeactivateCampaign(campaignId) {
     if (!token) throw new Error("Silakan masuk sebagai admin.");
-    await campaignsApi.remove(campaignId, token);
-    setCampaigns((prev) => prev.filter((c) => c.id !== campaignId));
-    setMemberships((prev) => prev.filter((m) => m.campaign_id !== campaignId));
-    setContributions((prev) => prev.filter((c) => c.campaign_id !== campaignId));
-    setProofs((prev) => prev.filter((p) => p.campaign_id !== campaignId));
-    if (selectedCampaignId === campaignId) setSelectedCampaignId(null);
-    notify("Kampanye berhasil dihapus.");
+    const res = await campaignsApi.deactivate(campaignId, token);
+    const updated = normalizeCampaign(res?.data);
+    setCampaigns((prev) =>
+      prev.map((c) => (c.id === campaignId ? { ...c, ...updated } : c))
+    );
+    notify("Kampanye dinonaktifkan.");
+  }
+
+  // Buang gambar yang sudah terunggah bila penyimpanan gagal; error asli tetap diteruskan.
+  async function saveWithUpload(url, save) {
+    try {
+      return await save();
+    } catch (err) {
+      if (url) await uploadsApi.discard(url, token).catch(() => {});
+      throw err;
+    }
   }
 
   async function handleCreateCampaign(payload) {
     if (!token) throw new Error("Silakan masuk terlebih dahulu.");
     const coverUrl = payload.cover_image_file
-      ? await uploadCampaignCover(payload.cover_image_file)
+      ? await uploadCampaignCover(payload.cover_image_file, viewer.userId)
       : null;
-    const res = await campaignsApi.create(
+    const res = await saveWithUpload(coverUrl, () => campaignsApi.create(
       {
         category_id: payload.category_id,
         title: payload.title,
@@ -443,7 +456,8 @@ export default function AksiMudahProvider({ children }) {
         needs_mentoring: payload.needs_mentoring,
       },
       token
-    );
+    ));
+    setTotalCampaignCount((n) => n + 1);
     const created = normalizeCampaign({
       ...res?.data,
       leader_name: viewer.full_name,
@@ -457,9 +471,11 @@ export default function AksiMudahProvider({ children }) {
   async function handleUpdateCampaign(campaignId, { cover_image_file, ...patch }) {
     if (!token) throw new Error("Silakan masuk terlebih dahulu.");
     if (cover_image_file) {
-      patch.cover_image = await uploadCampaignCover(cover_image_file);
+      patch.cover_image = await uploadCampaignCover(cover_image_file, viewer.userId);
     }
-    const res = await campaignsApi.update(campaignId, patch, token);
+    const res = await saveWithUpload(cover_image_file ? patch.cover_image : null, () =>
+      campaignsApi.update(campaignId, patch, token)
+    );
     const updated = normalizeCampaign(res?.data);
     setCampaigns((prev) =>
       prev.map((c) => (c.id === campaignId ? { ...c, ...updated } : c))
@@ -809,7 +825,7 @@ export default function AksiMudahProvider({ children }) {
     handleLogout,
     handleUpdateProfile,
     handleChangePassword,
-    handleDeleteCampaign,
+    handleDeactivateCampaign,
     handleCompleteCampaign,
     handleReviewCampaign,
     handleSubmitQualification,

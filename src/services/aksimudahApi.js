@@ -12,6 +12,11 @@ export const authApi = {
     apiRequest("/api/users/me/password", { method: "PATCH", body: payload, token }),
 };
 
+export const uploadsApi = {
+  discard: (url, token) =>
+    apiRequest("/api/users/me/uploads/discard", { method: "POST", body: { url }, token }),
+};
+
 export const categoriesApi = {
   list: () => apiRequest("/api/categories"),
   create: (name, token) =>
@@ -38,8 +43,9 @@ export const campaignsApi = {
     apiRequest(`/api/campaigns/${id}/resubmit`, { method: "PATCH", token }),
   complete: (id, token) =>
     apiRequest(`/api/campaigns/${id}/complete`, { method: "PATCH", token }),
-  remove: (id, token) =>
-    apiRequest(`/api/campaigns/${id}`, { method: "DELETE", token }),
+  deactivate: (id, token) =>
+    apiRequest(`/api/campaigns/${id}/deactivate`, { method: "PATCH", token }),
+  stats: () => apiRequest("/api/campaigns/stats"),
 };
 
 export const membershipsApi = {

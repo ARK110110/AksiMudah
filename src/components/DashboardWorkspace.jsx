@@ -35,7 +35,7 @@ export default function DashboardWorkspace({
   onReviewQualification,
   onAddCategory,
   onDeleteCategory,
-  onDeleteCampaign,
+  onDeactivateCampaign,
 }) {
   const [subTab, setSubTab] = useState("campaigns");
   const [qualFilter, setQualFilter] = useState("all");
@@ -44,9 +44,9 @@ export default function DashboardWorkspace({
   const [reviewingId, setReviewingId] = useState(null);
   const [reviewNote, setReviewNote] = useState("");
   const [campaignSearch, setCampaignSearch] = useState("");
-  const [deletingId, setDeletingId] = useState(null);
-  const [deleteError, setDeleteError] = useState("");
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deactivatingId, setDeactivatingId] = useState(null);
+  const [deactivateError, setDeactivateError] = useState("");
+  const [deactivateBusy, setDeactivateBusy] = useState(false);
 
   const [qualReviewDrafts, setQualReviewDrafts] = useState({});
 
@@ -55,10 +55,11 @@ export default function DashboardWorkspace({
   const pendingCount = campaigns.filter((c) => c.status === "pending_approval").length;
   const completedCount = campaigns.filter((c) => c.status === "completed").length;
   const revisionCount = campaigns.filter((c) => c.status === "needs_revision").length;
+  const inactiveCount = campaigns.filter((c) => c.status === "inactive").length;
   const mentoredCount = campaigns.filter((c) => c.needs_mentoring).length;
 
   const approvedCampaigns = campaigns.filter(
-    (c) => c.status === "active" || c.status === "completed"
+    (c) => c.status === "active" || c.status === "completed" || c.status === "inactive"
   );
   const totalVerified = approvedCampaigns.reduce(
     (sum, c) => sum + Number(c.live_collected_amount ?? c.collected_amount ?? 0),
@@ -81,25 +82,23 @@ export default function DashboardWorkspace({
     : campaigns;
 
   const reviewing = campaigns.find((c) => c.id === reviewingId);
-  const deleting = campaigns.find((c) => c.id === deletingId);
-  const deletingHasFunds =
-    Number(deleting?.live_collected_amount ?? deleting?.collected_amount ?? 0) > 0;
+  const deactivating = campaigns.find((c) => c.id === deactivatingId);
 
   function submitReview(decision) {
     onReviewCampaign(reviewing.id, decision, reviewNote);
     setReviewingId(null);
   }
 
-  async function handleConfirmDelete() {
-    setDeleteBusy(true);
-    setDeleteError("");
+  async function handleConfirmDeactivate() {
+    setDeactivateBusy(true);
+    setDeactivateError("");
     try {
-      await onDeleteCampaign(deleting.id);
-      setDeletingId(null);
+      await onDeactivateCampaign(deactivating.id);
+      setDeactivatingId(null);
     } catch (err) {
-      setDeleteError(err?.message || "Gagal menghapus kampanye.");
+      setDeactivateError(err?.message || "Gagal menonaktifkan kampanye.");
     } finally {
-      setDeleteBusy(false);
+      setDeactivateBusy(false);
     }
   }
 
@@ -160,6 +159,7 @@ export default function DashboardWorkspace({
     { label: "Menunggu", count: pendingCount, color: "bg-gold" },
     { label: "Perlu Revisi", count: revisionCount, color: "bg-olive" },
     { label: "Selesai", count: completedCount, color: "bg-evergreen/45" },
+    { label: "Nonaktif", count: inactiveCount, color: "bg-carbon/30" },
   ];
 
   const miniBars = [38, 56, 44, 72, 66, 84, Math.max(24, overallPct)];
@@ -221,7 +221,7 @@ export default function DashboardWorkspace({
               <span className="inline-flex items-center gap-1 rounded-full bg-cream/15 px-3 py-1 text-xs font-bold text-gold">
                 {overallPct}% dari {formatRupiahCompact(totalTarget)}
               </span>
-              <p className="mt-2 text-xs text-cream/70">Dari kampanye aktif dan selesai</p>
+              <p className="mt-2 text-xs text-cream/70">Dari kampanye aktif, selesai, dan nonaktif</p>
             </div>
             <div className="flex h-14 items-end gap-2" aria-hidden="true">
               {miniBars.map((h, i) => (
@@ -406,18 +406,16 @@ export default function DashboardWorkspace({
                               Selesaikan
                             </button>
                           )}
-                          {isAdmin && (
+                          {isAdmin && c.status === "active" && (
                             <button
                               type="button"
                               onClick={() => {
-                                setDeleteError("");
-                                setDeletingId(c.id);
+                                setDeactivateError("");
+                                setDeactivatingId(c.id);
                               }}
-                              aria-label={`Hapus kampanye ${c.title}`}
-                              className="inline-flex h-10 items-center gap-1 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
+                              className="h-10 rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50"
                             >
-                              <IconTrash className="h-4 w-4" />
-                              Hapus
+                              Nonaktifkan
                             </button>
                           )}
                         </div>
@@ -475,40 +473,37 @@ export default function DashboardWorkspace({
         </Modal>
       )}
 
-      {deleting && (
+      {deactivating && (
         <Modal
-          title={deletingHasFunds ? "Kampanye tidak bisa dihapus" : "Hapus kampanye?"}
-          onClose={() => !deleteBusy && setDeletingId(null)}
+          title="Nonaktifkan kampanye?"
+          onClose={() => !deactivateBusy && setDeactivatingId(null)}
         >
           <p className="text-base text-carbon">
-            {deletingHasFunds
-              ? `"${deleting.title}" sudah mengumpulkan dana donasi, sehingga tidak boleh dihapus.`
-              : `"${deleting.title}" beserta anggota, kontribusi, bukti, dan riwayat moderasinya akan dihapus permanen.`}
+            &ldquo;{deactivating.title}&rdquo; akan disembunyikan dari publik dan tidak bisa menerima donasi.
+            Data dan dana tetap tersimpan. Untuk mengaktifkan lagi, pilih Moderasi lalu Setujui.
           </p>
-          {deleteError && (
+          {deactivateError && (
             <p role="alert" className="text-sm font-semibold text-red-700">
-              {deleteError}
+              {deactivateError}
             </p>
           )}
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              disabled={deleteBusy}
-              onClick={() => setDeletingId(null)}
+              disabled={deactivateBusy}
+              onClick={() => setDeactivatingId(null)}
               className="h-10 rounded-full border border-olive/40 px-4 text-sm font-bold text-carbon"
             >
-              {deletingHasFunds ? "Tutup" : "Batal"}
+              Batal
             </button>
-            {!deletingHasFunds && (
-              <button
-                type="button"
-                disabled={deleteBusy}
-                onClick={handleConfirmDelete}
-                className="h-10 rounded-full bg-red-700 px-4 text-sm font-bold text-surface disabled:opacity-60"
-              >
-                {deleteBusy ? "Menghapus..." : "Hapus permanen"}
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={deactivateBusy}
+              onClick={handleConfirmDeactivate}
+              className="h-10 rounded-full bg-red-700 px-4 text-sm font-bold text-surface disabled:opacity-60"
+            >
+              {deactivateBusy ? "Memproses..." : "Nonaktifkan"}
+            </button>
           </div>
         </Modal>
       )}
