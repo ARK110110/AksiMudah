@@ -93,31 +93,31 @@ export default function CampaignsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 sm:w-64 sm:flex-none">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+            <div className="relative flex-1 sm:w-52 lg:w-56 lg:flex-none">
               <IconSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-olive" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari judul atau lokasi..."
-                className="h-12 w-full rounded-full border border-olive/35 bg-surface pl-10 pr-4 text-base text-carbon focus:border-evergreen focus:outline-none"
+                className="h-12 w-full rounded-full border border-olive/35 bg-surface pl-10 pr-4 text-sm text-carbon focus:border-evergreen focus:outline-none"
               />
             </div>
-            <div className="relative inline-block">
+
+            <div className="relative shrink-0">
               <select
                 aria-label="Filter status kampanye"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-12 w-44 appearance-none rounded-full border border-olive/35 bg-surface pl-5 pr-11 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none cursor-pointer"
+                className="h-12 w-32 cursor-pointer appearance-none rounded-full border border-olive/35 bg-surface pl-4 pr-9 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
               >
                 <option value="active">Aktif</option>
                 <option value="all">Semua</option>
                 <option value="completed">Selesai</option>
               </select>
-
               <svg
-                className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
+                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -126,11 +126,12 @@ export default function CampaignsPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
             </div>
+
             <select
               aria-label="Urutkan kampanye"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="h-12 cursor-pointer rounded-full border border-olive/35 bg-surface px-4 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
+              className="h-12 w-40 shrink-0 cursor-pointer rounded-full border border-olive/35 bg-surface px-4 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
             >
               <option value="newest">Terbaru</option>
               <option value="az">A - Z</option>
@@ -138,11 +139,12 @@ export default function CampaignsPage() {
               <option value="most">Kontributor terbanyak</option>
               <option value="least">Kontributor tersedikit</option>
             </select>
+
             {isLeaderOrAdmin && (
               <button
                 type="button"
                 onClick={handleCreateAction}
-                className="inline-flex h-12 items-center gap-2 rounded-full border-2 border-evergreen bg-surface px-4 text-sm font-bold text-evergreen hover:bg-evergreen hover:text-surface"
+                className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full border-2 border-evergreen bg-evergreen px-4 text-sm font-bold text-surface hover:bg-surface hover:text-evergreen"
               >
                 <IconPlus className="h-4 w-4" />
                 <span>Buat</span>
