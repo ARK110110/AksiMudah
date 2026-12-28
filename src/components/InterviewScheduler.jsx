@@ -71,30 +71,32 @@ export default function InterviewScheduler({ value, onSave }) {
       <legend className="text-sm font-bold text-evergreen">Jadwal wawancara (WIB)</legend>
       <div className="flex flex-wrap gap-2">
         {fields.map(([key, label, options]) => (
-          <select
-            key={key}
-            aria-label={label}
-            value={parts[key]}
-            onChange={(e) => setParts((prev) => ({ ...prev, [key]: e.target.value }))}
-            className="h-12 w-44 appearance-none rounded-full border border-olive/35 bg-surface pl-5 pr-11 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none cursor-pointer"
-          >
-            <option value="">{label}</option>
-            {options.map(([val, text]) => (
-              <option key={val} value={val}>
-                {text}
-              </option>
-            ))}
-          </select>
-        ))}
+          <div className="relative shrink-0">
+            <select
+              key={key}
+              aria-label={label}
+              value={parts[key]}
+              onChange={(e) => setParts((prev) => ({ ...prev, [key]: e.target.value }))}
+              className="h-12 w-44 appearance-none rounded-full border border-olive/35 bg-surface pl-5 pr-11 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none cursor-pointer"
+              >
+              <option value="">{label}</option>
+              {options.map(([val, text]) => (
+                <option key={val} value={val}>
+                  {text}
+                </option>
+              ))}
+            </select>
             <svg
                 className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
                 strokeWidth={2.5}
-              >
+                >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
+           </div>
+        ))}
         <button
           type="button"
           onClick={handleSave}
