@@ -27,7 +27,7 @@ export const updateMeSchema = z.object({
       full_name: z.string().trim().min(2).max(120).optional(),
       phone: z.string().trim().max(20).nullable().optional(),
       avatar_url: z.string().trim().url().max(500).nullable().optional(),
-      birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format birth_date harus YYYY-MM-DD").optional(),
+      birth_date: z.never().optional(),
       role: z.never().optional(),
     })
     .strict()
@@ -35,10 +35,9 @@ export const updateMeSchema = z.object({
       (data) =>
         data.full_name !== undefined ||
         data.phone !== undefined ||
-        data.avatar_url !== undefined ||
-        data.birth_date !== undefined,
+        data.avatar_url !== undefined,
       {
-        message: "Minimal kirim full_name, phone, avatar_url, atau birth_date untuk diperbarui",
+        message: "Minimal kirim full_name, phone, atau avatar_url untuk diperbarui",
       }
     ),
   params: z.object({}).optional(),

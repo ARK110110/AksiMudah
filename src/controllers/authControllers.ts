@@ -135,16 +135,6 @@ export async function me(req: Request, res: Response, next: NextFunction) {
   }
 }
 
-function assertValidBirthDate(birthDate: string) {
-  const parsed = new Date(`${birthDate}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== birthDate) {
-    throw fail.badRequest("Tanggal lahir tidak valid");
-  }
-  const age = calculateAge(birthDate);
-  if (age > 100) throw fail.badRequest("Tahun lahir tidak valid. Usia maksimal 100 tahun");
-  if (age < 13) throw fail.badRequest("Usia minimal 13 tahun");
-}
-
 export async function updateMe(req: Request, res: Response, next: NextFunction) {
   try {
     if (!req.user) return next(fail.unauthorized());
@@ -162,12 +152,6 @@ export async function updateMe(req: Request, res: Response, next: NextFunction) 
     if (req.body.avatar_url !== undefined) {
       sets.push("avatar_url = ?");
       params.push(req.body.avatar_url);
-    }
-
-    if (req.body.birth_date !== undefined) {
-      assertValidBirthDate(req.body.birth_date);
-      sets.push("birth_date = ?");
-      params.push(req.body.birth_date);
     }
 
     let previousAvatar: string | null = null;
