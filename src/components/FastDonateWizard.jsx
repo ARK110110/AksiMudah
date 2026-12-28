@@ -527,16 +527,27 @@ export default function FastDonateWizard({
                   <label htmlFor="fast-noncash-type" className="block text-sm font-bold text-evergreen">
                     Jenis Bantuan
                   </label>
-                  <select
-                    id="fast-noncash-type"
-                    value={nonCashType}
-                    onChange={(e) => setNonCashType(e.target.value)}
-                    className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
-                  >
-                    <option value={CONTRIBUTION_TYPES.GOODS}>Barang</option>
-                    <option value={CONTRIBUTION_TYPES.SKILL}>Keahlian</option>
-                    <option value={CONTRIBUTION_TYPES.LABOR}>Tenaga</option>
-                  </select>
+                  <div className="relative shrink-0">
+                    <select
+                      id="fast-noncash-type"
+                      value={nonCashType}
+                      onChange={(e) => setNonCashType(e.target.value)}
+                      className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none appearance-none"
+                      >
+                      <option value={CONTRIBUTION_TYPES.GOODS}>Barang</option>
+                      <option value={CONTRIBUTION_TYPES.SKILL}>Keahlian</option>
+                      <option value={CONTRIBUTION_TYPES.LABOR}>Tenaga</option>
+                    </select>
+                    <svg
+                      className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2.5}
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
                 </div>
 
                 {nonCashType === CONTRIBUTION_TYPES.GOODS && (
@@ -544,18 +555,29 @@ export default function FastDonateWizard({
                     <label htmlFor="fast-goods-category" className="block text-sm font-bold text-evergreen">
                       Kategori Barang
                     </label>
-                    <select
-                      id="fast-goods-category"
-                      value={pickedGoods}
-                      onChange={(e) => setGoodsCategory(e.target.value)}
-                      className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none"
-                    >
-                      {allowedGoods.map((key) => (
-                        <option key={key} value={key}>
-                          {GOODS_CATEGORY_LABELS[key]}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative shrink-0">
+                      <select
+                        id="fast-goods-category"
+                        value={pickedGoods}
+                        onChange={(e) => setGoodsCategory(e.target.value)}
+                        className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base text-carbon focus:border-evergreen focus:outline-none appearance-none"
+                        >
+                        {allowedGoods.map((key) => (
+                          <option key={key} value={key}>
+                            {GOODS_CATEGORY_LABELS[key]}
+                          </option>
+                        ))}
+                      </select>
+                      <svg
+                        className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2.5}
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                      </svg>
+                    </div>
                   </div>
                 )}
 

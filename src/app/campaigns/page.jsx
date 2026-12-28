@@ -126,18 +126,30 @@ export default function CampaignsPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
             </div>
-            <select
-              aria-label="Urutkan kampanye"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="h-12 w-40 shrink-0 cursor-pointer rounded-full border border-olive/35 bg-surface px-4 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
-            >
-              <option value="newest">Terbaru</option>
-              <option value="az">A - Z</option>
-              <option value="za">Z - A</option>
-              <option value="most">Kontributor terbanyak</option>
-              <option value="least">Kontributor tersedikit</option>
-            </select>
+            <div className="relative shrink-0">
+              <select
+                aria-label="Urutkan kampanye"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="h-12 w-32 cursor-pointer appearance-none rounded-full border border-olive/35 bg-surface pl-4 pr-9 text-sm font-bold text-evergreen focus:border-evergreen focus:outline-none"
+                >
+                <option value="newest">Terbaru</option>
+                <option value="az">A - Z</option>
+                <option value="za">Z - A</option>
+                <option value="most">Kontributor terbanyak</option>
+                <option value="least">Kontributor tersedikit</option>
+              </select>
+              <svg
+                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-evergreen"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.5}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+
+            </div>
 
             {isLeaderOrAdmin && (
               <button

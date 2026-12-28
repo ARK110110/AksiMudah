@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { IconEditImage, IconShieldCheck } from "./Icons";
+import { IconEditImage, IconLock, IconShieldCheck } from "./Icons";
 import Modal from "./Modal";
 import { uploadAvatar } from "../services/cloudinary";
 import { validateProofFile } from "../utils/guards";
@@ -21,9 +21,10 @@ export default function ProfileAuthView({
   const [phone, setPhone] = useState(viewer?.phone || "");
   const [avatarUrl, setAvatarUrl] = useState(viewer?.avatar_url || "");
   const [avatarFile, setAvatarFile] = useState(null);
-  const [profileBirthDate, setProfileBirthDate] = useState(viewer?.birth_date || "");
   const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
-  const [passwordMsg, setPasswordMsg] = useState({ type: "", text: "" });
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -61,23 +62,37 @@ export default function ProfileAuthView({
     return () => URL.revokeObjectURL(avatarUrl);
   }, [avatarUrl]);
 
+  const passwordMismatch =
+    passwordForm.confirm !== "" && passwordForm.next !== passwordForm.confirm;
+  const passwordReady =
+    passwordForm.current !== "" &&
+    passwordForm.next.length >= 8 &&
+    passwordForm.next === passwordForm.confirm;
+
+  function closePasswordModal() {
+    if (changingPassword) return;
+    setPasswordOpen(false);
+    setPasswordForm({ current: "", next: "", confirm: "" });
+    setPasswordError("");
+    setShowPassword(false);
+  }
+
   async function handlePasswordSubmit(e) {
     e.preventDefault();
-    if (passwordForm.next !== passwordForm.confirm) {
-      setPasswordMsg({ type: "error", text: "Konfirmasi password baru tidak cocok." });
-      return;
-    }
+    if (!passwordReady) return;
     setChangingPassword(true);
-    setPasswordMsg({ type: "", text: "" });
+    setPasswordError("");
     try {
       await onChangePassword({
         current_password: passwordForm.current,
         new_password: passwordForm.next,
       });
+      setPasswordOpen(false);
       setPasswordForm({ current: "", next: "", confirm: "" });
-      setPasswordMsg({ type: "ok", text: "Password berhasil diubah." });
+      setShowPassword(false);
+      setStatusMsg("Password berhasil diubah.");
     } catch (err) {
-      setPasswordMsg({ type: "error", text: err?.message || "Gagal mengubah password." });
+      setPasswordError(err?.message || "Gagal mengubah password.");
     } finally {
       setChangingPassword(false);
     }
@@ -121,9 +136,6 @@ export default function ProfileAuthView({
         payload.avatar_url = await uploadAvatar(avatarFile, viewer.userId);
       } else if (!avatarUrl && viewer.avatar_url) {
         payload.avatar_url = null;
-      }
-      if (profileBirthDate && profileBirthDate !== viewer.birth_date) {
-        payload.birth_date = profileBirthDate;
       }
       await onUpdateProfile(payload);
       if (payload.avatar_url) setAvatarUrl(payload.avatar_url);
@@ -229,7 +241,7 @@ export default function ProfileAuthView({
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-sm font-bold text-evergreen">
                 Nomor Telepon / WhatsApp
               </label>
@@ -243,17 +255,30 @@ export default function ProfileAuthView({
             </div>
 
             <div>
-              <label htmlFor="profile-birth-date" className="block text-sm font-bold text-evergreen">
-                Tanggal Lahir
-              </label>
-              <input
-                id="profile-birth-date"
-                type="date"
-                required
-                value={profileBirthDate}
-                onChange={(e) => setProfileBirthDate(e.target.value)}
-                className="mt-2 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
-              />
+              <p className="text-sm font-bold text-evergreen">Password</p>
+              <div className="mt-2 flex h-12 items-center justify-between gap-3 rounded-2xl border border-olive/35 bg-canvas pl-4 pr-1.5">
+                <span aria-hidden="true" className="tracking-widest text-olive">
+                  ••••••••
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusMsg("");
+                    setPasswordOpen(true);
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-xl bg-evergreen px-4 text-sm font-bold text-surface"
+                >
+                  <IconLock className="h-4 w-4" />
+                  Ubah password
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-olive/20 bg-cream/60 p-4">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-olive">
+                <IconLock className="h-3.5 w-3.5" /> Tanggal Lahir
+              </p>
+              <p className="mt-1 text-base font-extrabold text-evergreen">{viewer.birth_date || "-"}</p>
             </div>
 
             <div className="rounded-2xl border border-olive/20 bg-cream/60 p-4">
@@ -285,6 +310,85 @@ export default function ProfileAuthView({
             </div>
           </form>
         </div>
+
+        {passwordOpen && (
+          <Modal title="Ubah password" onClose={closePasswordModal}>
+            <form onSubmit={handlePasswordSubmit} className="space-y-4">
+              {[
+                { key: "current", label: "Password saat ini", auto: "current-password" },
+                {
+                  key: "next",
+                  label: "Password baru",
+                  auto: "new-password",
+                  hint: "Minimal 8 karakter.",
+                },
+                { key: "confirm", label: "Ulangi password baru", auto: "new-password" },
+              ].map((field) => (
+                <div key={field.key}>
+                  <label
+                    htmlFor={`password-${field.key}`}
+                    className="block text-sm font-bold text-evergreen"
+                  >
+                    {field.label}
+                  </label>
+                  <input
+                    id={`password-${field.key}`}
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={field.key === "current" ? undefined : 8}
+                    maxLength={100}
+                    autoComplete={field.auto}
+                    value={passwordForm[field.key]}
+                    onChange={(e) => {
+                      setPasswordError("");
+                      setPasswordForm((f) => ({ ...f, [field.key]: e.target.value }));
+                    }}
+                    className="mt-1.5 h-12 w-full rounded-2xl border border-olive/35 bg-canvas px-4 text-base focus:border-evergreen focus:outline-none"
+                  />
+                  {field.hint && <p className="mt-1.5 text-xs text-olive">{field.hint}</p>}
+                  {field.key === "confirm" && passwordMismatch && (
+                    <p role="alert" className="mt-1.5 text-xs font-semibold text-red-700">
+                      Belum sama dengan password baru.
+                    </p>
+                  )}
+                </div>
+              ))}
+
+              <label className="flex items-center gap-2 text-sm text-carbon">
+                <input
+                  type="checkbox"
+                  checked={showPassword}
+                  onChange={(e) => setShowPassword(e.target.checked)}
+                />
+                Tampilkan password
+              </label>
+
+              {passwordError && (
+                <p role="alert" className="text-sm font-semibold text-red-700">
+                  {passwordError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closePasswordModal}
+                  disabled={changingPassword}
+                  className="h-10 rounded-full border border-olive/40 px-4 text-sm font-bold text-carbon"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={!passwordReady || changingPassword}
+                  className="h-10 rounded-full bg-gold px-5 text-sm font-extrabold text-carbon disabled:opacity-50"
+                >
+                  {changingPassword ? "Menyimpan..." : "Simpan password"}
+                </button>
+              </div>
+            </form>
+          </Modal>
+        )}
 
         {confirmLogout && (
           <Modal title="Keluar dari akun?" onClose={() => setConfirmLogout(false)}>
