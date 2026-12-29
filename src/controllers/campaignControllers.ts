@@ -109,7 +109,6 @@ export async function list(req: Request, res: Response, next: NextFunction) {
       params.push(q, q, q);
     }
 
-    // Publik hanya melihat kampanye aktif/selesai; leader juga melihat miliknya.
     if (req.user?.role !== "admin") {
       wheres.push("(c.status in ('active', 'completed') or c.leader_id = ?)");
       params.push(req.user?.id ?? 0);

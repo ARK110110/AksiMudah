@@ -14,14 +14,12 @@ function getPublicId(url: string): string | null {
     if (version < 0) return null;
     const id = decodeURIComponent(rest.slice(version + 1).join("/")).replace(/\.[a-z0-9]+$/i, "");
 
-    // Hanya aset milik aplikasi ini.
     return id.startsWith("aksimudah/") || /^user_[a-z0-9_-]+$/.test(id) ? id : null;
   } catch {
     return null;
   }
 }
 
-// Panggil SETELAH baris database diubah/dihapus. Tidak pernah melempar error.
 export async function deleteImageIfUnused(url: string | null | undefined): Promise<void> {
   const publicId = url ? getPublicId(url) : null;
   if (!publicId) return;

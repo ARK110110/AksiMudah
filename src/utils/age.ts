@@ -21,18 +21,3 @@ export function calculateAgeWIB(birthDate: string | Date, now: Date = new Date()
 }
 
 export const calculateAge = calculateAgeWIB;
-
-export function evaluateCampaignLimits(age: number, targetAmount: number): {
-  needsMentoring: boolean;
-  requiresAdminOverride: boolean;
-  initialStatus: "pending_approval";
-} {
-  const cap = age < 18 ? 2_000_000 : 50_000_000;
-  const exceedsCap = targetAmount > cap;
-
-  return {
-    needsMentoring: exceedsCap,
-    requiresAdminOverride: exceedsCap,
-    initialStatus: "pending_approval",
-  };
-}

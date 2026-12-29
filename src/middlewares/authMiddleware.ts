@@ -67,7 +67,6 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
       req.user = { id: rows[0].id, role: rows[0].role };
     }
   } catch {
-    // Abaikan token invalid pada route publik opsional
   }
   next();
 }

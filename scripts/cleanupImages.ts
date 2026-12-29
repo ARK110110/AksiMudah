@@ -1,6 +1,3 @@
-// Daftar gambar yatim:  npx tsx scripts/cleanupImages.ts
-// Hapus permanen:       npx tsx scripts/cleanupImages.ts --hapus
-// WAJIB memakai database produksi. Database lain akan membuat gambar terpakai terlihat yatim.
 import type { RowDataPacket } from "mysql2";
 import { pool } from "../src/db/index.ts";
 import { cloudinary } from "../src/config/cloudinary.ts";
