@@ -342,11 +342,6 @@ export default function AuthSplitCard({ mode = "register", onSuccess }) {
             </div>
           </label>
 
-          <div className="flex items-center gap-2 rounded-xl border border-olive/20 bg-cream-soft px-3.5 py-2.5 text-xs text-carbon/80">
-            <IconLock className="h-4 w-4 shrink-0 text-evergreen" />
-            <span>Sesi login tersimpan aman untuk berdonasi, bergabung tim, dan mengelola kampanye.</span>
-          </div>
-
           {error && (
             <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
               {error}
