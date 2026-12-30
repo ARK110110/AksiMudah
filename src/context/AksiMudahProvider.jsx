@@ -426,7 +426,7 @@ export default function AksiMudahProvider({ children }) {
     notify("Kampanye dinonaktifkan.");
   }
 
-  // Buang gambar yang sudah terunggah bila penyimpanan gagal; error asli tetap diteruskan.
+
   async function saveWithUpload(url, save) {
     try {
       return await save();
@@ -744,14 +744,14 @@ export default function AksiMudahProvider({ children }) {
     }
   }
 
-  // Muat ulang agar jadwal wawancara terbaru dari admin tampil di halaman Jadi Leader.
+
   const refreshMyQualifications = useCallback(async () => {
     if (!token || viewer?.role === "admin") return;
     try {
       const res = await qualificationsApi.me(token);
       if (Array.isArray(res?.data)) setQualifications(res.data.map(normalizeQualification));
     } catch {
-      // Data lama tetap ditampilkan.
+
     }
   }, [token, viewer?.role]);
 

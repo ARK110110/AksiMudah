@@ -35,7 +35,7 @@ export default function ProfileAuthView({
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Foto baru diunggah saat "Simpan Profil", supaya pilihan yang batal tidak menumpuk di Cloudinary.
+
   function handleAvatarFileChange(e) {
     const file = e.target.files?.[0];
     e.target.value = "";

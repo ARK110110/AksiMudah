@@ -97,7 +97,7 @@ export default function CampaignDetailDrawer({
   );
   const campaignProofs = proofs.filter((p) => Number(p.campaign_id) === Number(campaign.id));
   const campaignReviews = reviews.filter((r) => Number(r.campaign_id) === Number(campaign.id));
-  // Gabungkan donasi dari orang yang sama; donasi anonim tidak digabung.
+
   const donorTotals = new Map();
   for (const c of campaignContributions) {
     const amount = Number(c.amount);
