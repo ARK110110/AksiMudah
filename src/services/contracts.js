@@ -52,7 +52,7 @@ export const GOODS_CATEGORY_LABELS = Object.freeze({
   lainnya: "Lainnya",
 });
 
-// Nilai kosong berarti semua kategori diterima (termasuk kampanye lama).
+
 export function getAllowedGoods(value) {
   return value ? value.split(",") : Object.keys(GOODS_CATEGORY_LABELS);
 }

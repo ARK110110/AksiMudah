@@ -68,7 +68,7 @@ export default function CampaignsPage() {
     [filteredCampaigns, sortBy]
   );
 
-  // Halaman kembali ke 1 saat filter, urutan, atau ukuran halaman berubah.
+
   const pageSize = isMobile ? 5 : 15;
   const pagingKey = `${categoryId}|${statusFilter}|${search}|${sortBy}|${pageSize}`;
   const totalPages = Math.max(1, Math.ceil(sortedCampaigns.length / pageSize));

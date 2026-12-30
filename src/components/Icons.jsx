@@ -194,7 +194,7 @@ export function IconBrandMarkWhite({ className = "h-6 w-6" }) {
         alt="Logo"
         fill
         sizes="(max-width: 768px) 100vw, 25vw"
-        className="object-contain" // Use object-contain so logos don't get cropped
+        className="object-contain" 
       />
     </div>
   );
@@ -207,7 +207,7 @@ export function IconBrandMarkDark({ className = "h-6 w-6" }) {
         alt="Logo"
         fill
         sizes="(max-width: 768px) 100vw, 25vw"
-        className="object-contain" // Use object-contain so logos don't get cropped
+        className="object-contain" 
       />
     </div>
   );
