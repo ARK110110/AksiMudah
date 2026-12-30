@@ -1,4 +1,4 @@
-export function calculateAgeWIB(birthDate: string | Date, now: Date = new Date()): number {
+export function calculateAge(birthDate: string | Date, now: Date = new Date()): number {
   const birth = new Date(birthDate);
 
   const toWibParts = (d: Date) => {
@@ -19,5 +19,3 @@ export function calculateAgeWIB(birthDate: string | Date, now: Date = new Date()
   }
   return age;
 }
-
-export const calculateAge = calculateAgeWIB;

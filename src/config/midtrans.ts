@@ -140,3 +140,14 @@ export async function getMidtransTransactionStatus(
 
   throw new MidtransError(502, "Gagal mengambil status transaksi dari Midtrans.");
 }
+
+export function isMidtransPaid(
+  transactionStatus?: string | null,
+  fraudStatus?: string | null
+): boolean {
+  if (transactionStatus === "settlement") return true;
+  if (transactionStatus === "capture") {
+    return !fraudStatus || fraudStatus === "accept";
+  }
+  return false;
+}

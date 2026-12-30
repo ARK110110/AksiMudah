@@ -3,7 +3,8 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
 import { calculateAge } from "../utils/age.ts";
-import type { QualificationStatus } from "../types/leaderQualificationTypes.ts";
+
+type QualificationStatus = "pending" | "interview" | "approved" | "rejected";
 
 type GuarantorRelation =
   | "orang_tua"
@@ -180,7 +181,9 @@ export async function review(req: Request, res: Response, next: NextFunction) {
     );
     if (applicants.length === 0) throw fail.notFound("Pelamar tidak ditemukan");
 
-    const applicantAge = calculateAge(applicants[0].birth_date as Date | string);
+    const applicantAge = calculateAge(
+      applicants[0].birth_date as Date | string,
+    );
 
     const nextGuarantorConfirmed =
       typeof input.guarantor_confirmed === "boolean"
