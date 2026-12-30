@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
 import { calculateAge } from "../utils/age.ts";
-import { deleteImageIfUnused } from "../utils/cloudinaryAssets.ts";
+import { deleteUnusedImage } from "../utils/cloudinaryCleanup.ts";
 import type { JwtUserPayload } from "../middlewares/authMiddleware.ts";
 
 interface CampaignRow extends RowDataPacket {
@@ -263,17 +263,20 @@ export async function update(req: Request, res: Response, next: NextFunction) {
       params.push(input.cover_image);
     }
 
-    const previousCover: string | null =
-      input.cover_image !== undefined ? (existingRows[0].cover_image ?? null) : null;
+    let oldCover: string | null = null;
+    if (input.cover_image !== undefined) {
+      const [current] = await pool.query<RowDataPacket[]>(
+        "select cover_image from campaigns where id = ? limit 1",
+        [campaignId]
+      );
+      oldCover = current[0]?.cover_image ?? null;
+    }
 
     if (sets.length > 0) {
       params.push(campaignId);
       await pool.query(`update campaigns set ${sets.join(", ")} where id = ?`, params);
     }
-
-    if (input.cover_image !== undefined && previousCover !== input.cover_image) {
-      await deleteImageIfUnused(previousCover);
-    }
+    if (oldCover !== input.cover_image) await deleteUnusedImage(oldCover, "covers");
 
     const data = await fetchCampaignById(campaignId, req.user);
     res.json({ success: true, data });

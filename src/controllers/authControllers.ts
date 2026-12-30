@@ -5,7 +5,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db/index.ts";
 import { fail } from "../utils/fail.ts";
 import { calculateAge } from "../utils/age.ts";
-import { deleteImageIfUnused } from "../utils/cloudinaryAssets.ts";
+import { deleteUnusedImage } from "../utils/cloudinaryCleanup.ts";
 import type { UserRole } from "../middlewares/authMiddleware.ts";
 import type { UserProfile } from "../types/authTypes.ts";
 
@@ -154,21 +154,20 @@ export async function updateMe(req: Request, res: Response, next: NextFunction) 
       params.push(req.body.avatar_url);
     }
 
-    let previousAvatar: string | null = null;
+    let oldAvatar: string | null = null;
     if (req.body.avatar_url !== undefined) {
-      const [current] = await pool.query<DbUserRow[]>(
+      const [current] = await pool.query<RowDataPacket[]>(
         "select avatar_url from `user` where id = ? limit 1",
         [req.user.id]
       );
-      previousAvatar = current[0]?.avatar_url ?? null;
+      oldAvatar = current[0]?.avatar_url ?? null;
     }
 
     if (sets.length > 0) {
       params.push(req.user.id);
       await pool.query(`update \`user\` set ${sets.join(", ")} where id = ?`, params);
     }
-
-    if (previousAvatar !== req.body.avatar_url) await deleteImageIfUnused(previousAvatar);
+    if (oldAvatar !== req.body.avatar_url) await deleteUnusedImage(oldAvatar, "avatars");
 
     const [rows] = await pool.query<DbUserRow[]>(
       `select id, full_name, email, phone, avatar_url, password_hash, birth_date, role, created_at
