@@ -7,10 +7,8 @@ import {
   createMidtransSnapTransaction,
   getMidtransConfig,
   getMidtransTransactionStatus,
+  isMidtransPaid,
 } from "../config/midtrans.ts";
-import {
-  isMidtransPaid
-} from "../utils/midtransStatus.ts";
 
 const NOT_FINAL_PAID = ["pending", "authorize"];
 const REVERSED = [
@@ -236,14 +234,17 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       if (!req.user) return next(fail.unauthorized());
       await assertCanContributeNonMoney(campaignId, req.user.id, req.user.role);
 
-      const goodsCategory = input.type === "goods" ? (input.goods_category ?? null) : null;
+      const goodsCategory =
+        input.type === "goods" ? (input.goods_category ?? null) : null;
       const allowed = campaigns[0].allowed_goods_categories as string | null;
       if (
         input.type === "goods" &&
         allowed &&
         (!goodsCategory || !allowed.split(",").includes(goodsCategory))
       ) {
-        throw fail.badRequest("Kategori barang ini tidak diterima oleh kampanye");
+        throw fail.badRequest(
+          "Kategori barang ini tidak diterima oleh kampanye",
+        );
       }
 
       const [result] = await pool.query<ResultSetHeader>(
@@ -271,7 +272,10 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       };
       return res
         .status(201)
-        .json({ success: true, data: { contribution: rows[0], snap: null, contact } });
+        .json({
+          success: true,
+          data: { contribution: rows[0], snap: null, contact },
+        });
     }
 
     let userId: number | null = null;
@@ -352,7 +356,9 @@ export async function verify(req: Request, res: Response, next: NextFunction) {
     );
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
     if (REVERSED.includes(rows[0].payment_status)) {
-      throw fail.badRequest("Pembayaran sudah dibatalkan, tidak bisa diverifikasi");
+      throw fail.badRequest(
+        "Pembayaran sudah dibatalkan, tidak bisa diverifikasi",
+      );
     }
 
     await pool.query(
@@ -385,7 +391,9 @@ export async function remove(req: Request, res: Response, next: NextFunction) {
       [contribId, campaignId],
     );
     if (result.affectedRows === 0) {
-      throw fail.badRequest("Hanya donasi barang yang belum diverifikasi yang bisa dihapus");
+      throw fail.badRequest(
+        "Hanya donasi barang yang belum diverifikasi yang bisa dihapus",
+      );
     }
     res.json({ success: true, data: { id: contribId } });
   } catch (err) {
@@ -456,14 +464,21 @@ export async function syncPaymentStatus(
   next: NextFunction,
 ) {
   try {
+    const user = req.user;
+    if (!user) return next(fail.unauthorized());
+
     const contribId = Number(req.params.contribId);
+    if (!Number.isInteger(contribId) || contribId <= 0) {
+      throw fail.badRequest("ID kontribusi tidak valid");
+    }
+
     const [rows] = await pool.query<RowDataPacket[]>(
       `select id, campaign_id, user_id, midtrans_order_id, payment_status, status
-   from campaign_contributions where id = ? limit 1`,
+       from campaign_contributions where id = ? limit 1`,
       [contribId],
     );
     if (rows.length === 0) throw fail.notFound("Kontribusi tidak ditemukan");
-    if (req.user!.role !== "admin" && rows[0].user_id !== req.user!.id) {
+    if (user.role !== "admin" && rows[0].user_id !== user.id) {
       throw fail.forbidden("Bukan kontribusi Anda");
     }
 

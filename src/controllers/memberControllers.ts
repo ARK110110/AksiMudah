@@ -27,12 +27,15 @@ export async function requestJoin(req: Request, res: Response, next: NextFunctio
       throw fail.conflict("Anda sudah mengajukan keanggotaan di kampanye ini");
     }
 
-    let memberId: number = existing[0]?.id;
-    if (memberId) {
+    const existingId = existing[0]?.id as number | undefined;
+    let memberId: number;
+
+    if (existingId !== undefined) {
       await pool.query(
         "update campaign_members set donation_plan = ?, status = 'requested' where id = ?",
-        [donationPlan, memberId]
+        [donationPlan, existingId]
       );
+      memberId = existingId;
     } else {
       const [result] = await pool.query<ResultSetHeader>(
         `insert into campaign_members (campaign_id, user_id, donation_plan, status)

@@ -164,6 +164,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
   try {
     if (!req.user) return next(fail.unauthorized());
     const leaderId = req.user.id;
+    const actorRole = req.user.role;
     const input = req.body;
 
     const [catRows] = await pool.query<RowDataPacket[]>(
@@ -211,7 +212,10 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       ]
     );
 
-    const data = await fetchCampaignById(result.insertId, { id: leaderId, role: "team_leader" });
+    const data = await fetchCampaignById(result.insertId, {
+      id: leaderId,
+      role: actorRole,
+    });
     res.status(201).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -222,8 +226,23 @@ export async function update(req: Request, res: Response, next: NextFunction) {
   try {
     if (!req.user) return next(fail.unauthorized());
     const campaignId = Number(req.params.id);
-    const input = req.body;
+    if (!Number.isInteger(campaignId) || campaignId <= 0) {
+      throw fail.badRequest("ID kampanye tidak valid");
+    }
 
+    const [existingRows] = await pool.query<CampaignRow[]>(
+      "select id, leader_id, cover_image from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (existingRows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+    if (
+      req.user.role !== "admin" &&
+      Number(existingRows[0].leader_id) !== req.user.id
+    ) {
+      throw fail.forbidden("Hanya pemilik kampanye yang diizinkan");
+    }
+
+    const input = req.body;
     const sets: string[] = [];
     const params: unknown[] = [];
 
@@ -244,21 +263,17 @@ export async function update(req: Request, res: Response, next: NextFunction) {
       params.push(input.cover_image);
     }
 
-    let previousCover: string | null = null;
-    if (input.cover_image !== undefined) {
-      const [rows] = await pool.query<CampaignRow[]>(
-        "select cover_image from campaigns where id = ? limit 1",
-        [campaignId]
-      );
-      previousCover = rows[0]?.cover_image ?? null;
-    }
+    const previousCover: string | null =
+      input.cover_image !== undefined ? (existingRows[0].cover_image ?? null) : null;
 
     if (sets.length > 0) {
       params.push(campaignId);
       await pool.query(`update campaigns set ${sets.join(", ")} where id = ?`, params);
     }
 
-    if (previousCover !== input.cover_image) await deleteImageIfUnused(previousCover);
+    if (input.cover_image !== undefined && previousCover !== input.cover_image) {
+      await deleteImageIfUnused(previousCover);
+    }
 
     const data = await fetchCampaignById(campaignId, req.user);
     res.json({ success: true, data });
@@ -271,6 +286,21 @@ export async function resubmit(req: Request, res: Response, next: NextFunction) 
   try {
     if (!req.user) return next(fail.unauthorized());
     const campaignId = Number(req.params.id);
+    if (!Number.isInteger(campaignId) || campaignId <= 0) {
+      throw fail.badRequest("ID kampanye tidak valid");
+    }
+
+    const [rows] = await pool.query<CampaignRow[]>(
+      "select id, leader_id, status from campaigns where id = ? limit 1",
+      [campaignId]
+    );
+    if (rows.length === 0) throw fail.notFound("Kampanye tidak ditemukan");
+    if (
+      req.user.role !== "admin" &&
+      Number(rows[0].leader_id) !== req.user.id
+    ) {
+      throw fail.forbidden("Hanya pemilik kampanye yang diizinkan");
+    }
 
     const [result] = await pool.query<ResultSetHeader>(
       "update campaigns set status = 'pending_approval' where id = ? and status = 'needs_revision'",
